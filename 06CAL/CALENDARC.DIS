@@ -1,0 +1,420 @@
+Microsoft (R) COFF/PE Dumper Version 14.38.33145.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file CALENDARC.OBJ
+
+File Type: COFF OBJECT
+; ============================================================
+; CALENDARC.DIS -- Visual Studio 2022 x86 (/Od) 反汇编，中文注释为人工添加。
+; 注释内容：寄存器用途、循环与比较、乘除法、数组寻址、调用约定。
+; 注意：重新运行 BUILDC.CMD 会重新生成本文件并覆盖这些注释。
+; ============================================================
+
+_is_leap:
+  00000000: 55                 push        ebp  ; 建立栈帧，保存调用者的 EBP
+  00000001: 8B EC              mov         ebp,esp  ; EBP 指向当前栈帧，参数在 [ebp+8]、[ebp+0Ch]
+  00000003: 51                 push        ecx  ; 为局部变量（函数返回值）预留 4 字节
+  00000004: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取参数 year
+  00000007: 25 03 00 00 80     and         eax,80000003h  ; 求 year % 4 的优化：先取低 2 位并保留符号位
+  0000000C: 79 05              jns         00000013  ; 非负时跳过下面的负数修正
+  0000000E: 48                 dec         eax
+  0000000F: 83 C8 FC           or          eax,0FFFFFFFCh
+  00000012: 40                 inc         eax
+  00000013: 85 C0              test        eax,eax  ; 余数为 0 表示能被 4 整除
+  00000015: 75 0F              jne         00000026  ; 不能被 4 整除，直接判为平年
+  00000017: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 重新取 year，准备做 /100
+  0000001A: 99                 cdq
+  0000001B: B9 64 00 00 00     mov         ecx,64h
+  00000020: F7 F9              idiv        eax,ecx  ; EDX = year % 100，商在 EAX
+  00000022: 85 D2              test        edx,edx  ; 检查能否被 100 整除
+  00000024: 75 18              jne         0000003E  ; 能被 4 整除但不能被 100 整除，是闰年
+  00000026: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  00000029: 99                 cdq
+  0000002A: B9 90 01 00 00     mov         ecx,190h
+  0000002F: F7 F9              idiv        eax,ecx  ; EDX = year % 400
+  00000031: 85 D2              test        edx,edx
+  00000033: 74 09              je          0000003E  ; 能被 400 整除，是闰年
+  00000035: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0  ; 平年结果写入局部变量 0
+            00
+  0000003C: EB 07              jmp         00000045
+  0000003E: C7 45 FC 01 00 00  mov         dword ptr [ebp-4],1  ; 闰年结果写入局部变量 1
+            00
+  00000045: 8B 45 FC           mov         eax,dword ptr [ebp-4]  ; 返回值放入 EAX
+  00000048: 8B E5              mov         esp,ebp  ; 恢复栈指针，丢弃局部变量
+  0000004A: 5D                 pop         ebp  ; 恢复调用者的 EBP
+  0000004B: C3                 ret  ; 返回；参数由调用者清理（cdecl）
+  0000004C: CC                 int         3
+  0000004D: CC                 int         3
+  0000004E: CC                 int         3
+  0000004F: CC                 int         3
+_days_in_month:
+  00000050: 55                 push        ebp  ; 建立栈帧
+  00000051: 8B EC              mov         ebp,esp  ; EBP 指向栈帧，year=[ebp+8]，month=[ebp+0Ch]
+  00000053: 83 7D 0C 02        cmp         dword ptr [ebp+0Ch],2  ; 判断 month 是否为 2 月
+  00000057: 75 17              jne         00000070  ; 不是 2 月，跳到查表
+  00000059: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取 year 作为 is_leap 的参数
+  0000005C: 50                 push        eax
+  0000005D: E8 00 00 00 00     call        _is_leap  ; 调用 is_leap(year)
+  00000062: 83 C4 04           add         esp,4  ; 调用者清理 1 个参数
+  00000065: 85 C0              test        eax,eax  ; 检查返回值
+  00000067: 74 07              je          00000070  ; 不是闰年，去查表
+  00000069: B8 1D 00 00 00     mov         eax,1Dh  ; 闰年 2 月为 29 天
+  0000006E: EB 0A              jmp         0000007A  ; 直接返回，跳过查表
+  00000070: 8B 4D 0C           mov         ecx,dword ptr [ebp+0Ch]  ; 取 month 作数组下标
+  00000073: 8B 04 8D FC FF FF  mov         eax,dword ptr ?days@?1??days_in_month@@9@9[ecx*4+0FFFFFFFCh]  ; 查静态数组 days[month-1]；比例因子 4 表示 int 占 4 字节
+            FF
+  0000007A: 5D                 pop         ebp  ; 恢复 EBP
+  0000007B: C3                 ret  ; 返回
+  0000007C: CC                 int         3
+  0000007D: CC                 int         3
+  0000007E: CC                 int         3
+  0000007F: CC                 int         3
+_first_weekday:
+  00000080: 55                 push        ebp  ; 建立栈帧
+  00000081: 8B EC              mov         ebp,esp  ; EBP 指向栈帧，year=[ebp+8]，month=[ebp+0Ch]
+  00000083: 83 EC 0C           sub         esp,0Ch  ; 为 k、j、h 三个 int 局部变量分配 12 字节
+  00000086: 83 7D 0C 03        cmp         dword ptr [ebp+0Ch],3  ; 判断 month 是否小于 3
+  0000008A: 7D 12              jge         0000009E  ; 3 月及以后不用调整月份
+  0000008C: 8B 45 0C           mov         eax,dword ptr [ebp+0Ch]  ; 1、2 月按上一年的 13、14 月计算
+  0000008F: 83 C0 0C           add         eax,0Ch  ; month += 12
+  00000092: 89 45 0C           mov         dword ptr [ebp+0Ch],eax  ; 写回参数 month
+  00000095: 8B 4D 08           mov         ecx,dword ptr [ebp+8]  ; 取 year
+  00000098: 83 E9 01           sub         ecx,1  ; year -= 1
+  0000009B: 89 4D 08           mov         dword ptr [ebp+8],ecx  ; 写回参数 year
+  0000009E: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取 year，准备算 K = year % 100
+  000000A1: 99                 cdq
+  000000A2: B9 64 00 00 00     mov         ecx,64h
+  000000A7: F7 F9              idiv        eax,ecx  ; EDX = K
+  000000A9: 89 55 FC           mov         dword ptr [ebp-4],edx  ; K 存入局部变量 [ebp-4]
+  000000AC: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取 year，准备算 J = year / 100
+  000000AF: 99                 cdq
+  000000B0: B9 64 00 00 00     mov         ecx,64h
+  000000B5: F7 F9              idiv        eax,ecx  ; EAX = J
+  000000B7: 89 45 F8           mov         dword ptr [ebp-8],eax  ; J 存入局部变量 [ebp-8]
+  000000BA: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]  ; 取 month+1
+  000000BD: 83 C2 01           add         edx,1
+  000000C0: 6B C2 0D           imul        eax,edx,0Dh  ; imul 三操作数：13*(month+1)
+  000000C3: 99                 cdq
+  000000C4: B9 05 00 00 00     mov         ecx,5
+  000000C9: F7 F9              idiv        eax,ecx  ; 除以 5
+  000000CB: 8B 55 FC           mov         edx,dword ptr [ebp-4]  ; 取 K
+  000000CE: 8D 4C 10 01        lea         ecx,[eax+edx+1]  ; lea 一次完成加法：13(m+1)/5 + K + 1
+  000000D2: 8B 45 FC           mov         eax,dword ptr [ebp-4]  ; 取 K，准备 K/4
+  000000D5: 99                 cdq
+  000000D6: 83 E2 03           and         edx,3
+  000000D9: 03 C2              add         eax,edx
+  000000DB: C1 F8 02           sar         eax,2  ; 编译器用算术右移 2 位实现除以 4
+  000000DE: 03 C8              add         ecx,eax  ; 累加 K/4
+  000000E0: 8B 45 F8           mov         eax,dword ptr [ebp-8]  ; 取 J，准备 J/4
+  000000E3: 99                 cdq
+  000000E4: 83 E2 03           and         edx,3
+  000000E7: 03 C2              add         eax,edx
+  000000E9: C1 F8 02           sar         eax,2  ; 算术右移实现 J/4
+  000000EC: 03 C8              add         ecx,eax  ; 累加 J/4
+  000000EE: 6B 55 F8 05        imul        edx,dword ptr [ebp-8],5  ; imul 求 5*J
+  000000F2: 03 CA              add         ecx,edx  ; 累加 5*J
+  000000F4: 8B C1              mov         eax,ecx  ; 把和送入 EAX 准备取余
+  000000F6: 99                 cdq
+  000000F7: B9 07 00 00 00     mov         ecx,7
+  000000FC: F7 F9              idiv        eax,ecx  ; 对 7 取余，EDX = h
+  000000FE: 89 55 F4           mov         dword ptr [ebp-0Ch],edx  ; h 存入局部变量 [ebp-0Ch]
+  00000101: 8B 45 F4           mov         eax,dword ptr [ebp-0Ch]  ; 取 h，准备 h+6
+  00000104: 83 C0 06           add         eax,6  ; 把 0=星期六 平移为 0=星期日
+  00000107: 99                 cdq
+  00000108: B9 07 00 00 00     mov         ecx,7
+  0000010D: F7 F9              idiv        eax,ecx  ; 再对 7 取余
+  0000010F: 8B C2              mov         eax,edx  ; 结果在 EDX，送入 EAX 返回
+  00000111: 8B E5              mov         esp,ebp  ; 恢复栈指针
+  00000113: 5D                 pop         ebp  ; 恢复 EBP
+  00000114: C3                 ret  ; 返回
+  00000115: CC                 int         3
+  00000116: CC                 int         3
+  00000117: CC                 int         3
+  00000118: CC                 int         3
+  00000119: CC                 int         3
+  0000011A: CC                 int         3
+  0000011B: CC                 int         3
+  0000011C: CC                 int         3
+  0000011D: CC                 int         3
+  0000011E: CC                 int         3
+  0000011F: CC                 int         3
+_print_calendar:
+  00000120: 55                 push        ebp  ; 建立栈帧
+  00000121: 8B EC              mov         ebp,esp  ; EBP 指向栈帧，year=[ebp+8]，month=[ebp+0Ch]
+  00000123: 83 EC 0C           sub         esp,0Ch  ; 为 dow、days、循环变量分配 12 字节
+  00000126: 8B 45 0C           mov         eax,dword ptr [ebp+0Ch]  ; 先压最后一个参数 month
+  00000129: 50                 push        eax  ; push month
+  0000012A: 8B 4D 08           mov         ecx,dword ptr [ebp+8]  ; 再压第一个参数 year
+  0000012D: 51                 push        ecx  ; push year
+  0000012E: E8 00 00 00 00     call        _first_weekday  ; 调用 first_weekday(year, month)
+  00000133: 83 C4 08           add         esp,8  ; 调用者清理两个参数
+  00000136: 89 45 F8           mov         dword ptr [ebp-8],eax  ; 保存 dow 到 [ebp-8]
+  00000139: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]  ; 取 month
+  0000013C: 52                 push        edx
+  0000013D: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  00000140: 50                 push        eax
+  00000141: E8 00 00 00 00     call        _days_in_month  ; 调用 days_in_month(year, month)
+  00000146: 83 C4 08           add         esp,8  ; 调用者清理两个参数
+  00000149: 89 45 F4           mov         dword ptr [ebp-0Ch],eax  ; 保存 days 到 [ebp-0Ch]
+  0000014C: 8B 4D 0C           mov         ecx,dword ptr [ebp+0Ch]  ; 取 month 作数组下标
+  0000014F: 8B 14 8D FC FF FF  mov         edx,dword ptr _MONTH_NAMES[ecx*4+0FFFFFFFCh]  ; 指针数组寻址：MONTH_NAMES[month-1]
+            FF
+  00000156: 52                 push        edx
+  00000157: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  0000015A: 50                 push        eax
+  0000015B: 68 00 00 00 00     push        offset $SG9708  ; 格式串 "%d %s\n"：输出 "年份 月份名"
+  00000160: E8 00 00 00 00     call        _printf  ; 输出 "年份 月份名"
+  00000165: 83 C4 0C           add         esp,0Ch
+  00000168: 68 00 00 00 00     push        offset $SG9709
+  0000016D: E8 00 00 00 00     call        _printf
+  00000172: 83 C4 04           add         esp,4
+  00000175: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0  ; for (day = 0; day < dow; ++day)
+            00
+  0000017C: EB 09              jmp         00000187  ; 先跳到条件判断，构成 for 循环
+  0000017E: 8B 4D FC           mov         ecx,dword ptr [ebp-4]  ; 循环变量自增
+  00000181: 83 C1 01           add         ecx,1
+  00000184: 89 4D FC           mov         dword ptr [ebp-4],ecx
+  00000187: 8B 55 FC           mov         edx,dword ptr [ebp-4]  ; 取循环变量
+  0000018A: 3B 55 F8           cmp         edx,dword ptr [ebp-8]  ; 比较 day 与 dow
+  0000018D: 7D 0F              jge         0000019E  ; day >= dow 时跳出前导空格循环
+  0000018F: 68 00 00 00 00     push        offset $SG9710  ; 三个空格的字符串
+  00000194: E8 00 00 00 00     call        _printf  ; 打印一个空白天格
+  00000199: 83 C4 04           add         esp,4
+  0000019C: EB E0              jmp         0000017E  ; 跳回循环变量自增处
+  0000019E: C7 45 FC 01 00 00  mov         dword ptr [ebp-4],1  ; for (day = 1; day <= days; ++day)
+            00
+  000001A5: EB 09              jmp         000001B0  ; 先跳到条件判断
+  000001A7: 8B 45 FC           mov         eax,dword ptr [ebp-4]  ; 循环变量自增
+  000001AA: 83 C0 01           add         eax,1
+  000001AD: 89 45 FC           mov         dword ptr [ebp-4],eax
+  000001B0: 8B 4D FC           mov         ecx,dword ptr [ebp-4]  ; 取循环变量 day
+  000001B3: 3B 4D F4           cmp         ecx,dword ptr [ebp-0Ch]  ; 比较 day 与 days
+  000001B6: 7F 32              jg          000001EA  ; day > days 时结束日期循环
+  000001B8: 8B 55 FC           mov         edx,dword ptr [ebp-4]  ; 取 day 作为 printf 参数
+  000001BB: 52                 push        edx
+  000001BC: 68 00 00 00 00     push        offset $SG9711  ; 格式串 "%2d "：日期右对齐占 2 位，再补一个空格
+  000001C1: E8 00 00 00 00     call        _printf  ; 打印日期
+  000001C6: 83 C4 08           add         esp,8
+  000001C9: 8B 45 F8           mov         eax,dword ptr [ebp-8]  ; 取 dow
+  000001CC: 03 45 FC           add         eax,dword ptr [ebp-4]  ; dow + day
+  000001CF: 99                 cdq
+  000001D0: B9 07 00 00 00     mov         ecx,7
+  000001D5: F7 F9              idiv        eax,ecx  ; 对 7 取余
+  000001D7: 85 D2              test        edx,edx  ; 判断余数是否为 0
+  000001D9: 75 0D              jne         000001E8  ; 余数不为 0，不换行
+  000001DB: 68 00 00 00 00     push        offset $SG9713  ; 换行字符串 "\n"
+  000001E0: E8 00 00 00 00     call        _printf  ; 一行满 7 天后换行
+  000001E5: 83 C4 04           add         esp,4
+  000001E8: EB BD              jmp         000001A7  ; 跳回循环变量自增处
+  000001EA: 8B 45 F8           mov         eax,dword ptr [ebp-8]  ; 取 dow
+  000001ED: 03 45 F4           add         eax,dword ptr [ebp-0Ch]  ; dow + days，判断最后一行是否已换行
+  000001F0: 99                 cdq
+  000001F1: B9 07 00 00 00     mov         ecx,7
+  000001F6: F7 F9              idiv        eax,ecx  ; 对 7 取余
+  000001F8: 85 D2              test        edx,edx  ; 检查余数
+  000001FA: 74 0D              je          00000209  ; 余数为 0 说明整行结束，无需补换行
+  000001FC: 68 00 00 00 00     push        offset $SG9715  ; 换行字符串 "\n"
+  00000201: E8 00 00 00 00     call        _printf  ; 补一个换行
+  00000206: 83 C4 04           add         esp,4
+  00000209: 8B E5              mov         esp,ebp  ; 恢复栈指针
+  0000020B: 5D                 pop         ebp  ; 恢复 EBP
+  0000020C: C3                 ret  ; 返回
+  0000020D: CC                 int         3
+  0000020E: CC                 int         3
+  0000020F: CC                 int         3
+_main:
+  00000210: 55                 push        ebp  ; 建立栈帧
+  00000211: 8B EC              mov         ebp,esp  ; EBP 指向栈帧
+  00000213: 83 EC 08           sub         esp,8  ; 两个 int 局部变量：year=[ebp-8]，month=[ebp-4]
+  00000216: 68 00 00 00 00     push        offset $SG9725  ; 年份提示字符串
+  0000021B: E8 00 00 00 00     call        _printf  ; 打印提示
+  00000220: 83 C4 04           add         esp,4
+  00000223: 8D 45 F8           lea         eax,[ebp-8]  ; 取 year 的地址
+  00000226: 50                 push        eax  ; scanf 的第二个参数 &year
+  00000227: 68 00 00 00 00     push        offset $SG9727  ; 格式串 "%d"：scanf 读整数
+  0000022C: E8 00 00 00 00     call        _scanf  ; 调用 scanf
+  00000231: 83 C4 08           add         esp,8  ; 调用者清理两个参数
+  00000234: 83 F8 01           cmp         eax,1  ; scanf 返回成功转换的项数
+  00000237: 74 0A              je          00000243  ; 转换成功，检查年份范围
+  00000239: B8 01 00 00 00     mov         eax,1  ; 失败返回 1
+  0000023E: E9 CF 00 00 00     jmp         00000312
+  00000243: 81 7D F8 6C 07 00  cmp         dword ptr [ebp-8],76Ch  ; 与 1900 比较
+            00
+  0000024A: 7C 09              jl          00000255  ; year < 1900，跳到报错
+  0000024C: 81 7D F8 33 08 00  cmp         dword ptr [ebp-8],833h  ; 与 2099 比较
+            00
+  00000253: 7E 3C              jle         00000291  ; year <= 2099，去读月份
+  00000255: 68 00 00 00 00     push        offset $SG9729  ; 年份错误提示
+  0000025A: E8 00 00 00 00     call        _printf
+  0000025F: 83 C4 04           add         esp,4
+  00000262: 68 00 00 00 00     push        offset $SG9730  ; 重新打印年份提示
+  00000267: E8 00 00 00 00     call        _printf
+  0000026C: 83 C4 04           add         esp,4
+  0000026F: 8D 4D F8           lea         ecx,[ebp-8]
+  00000272: 51                 push        ecx
+  00000273: 68 00 00 00 00     push        offset $SG9732
+  00000278: E8 00 00 00 00     call        _scanf  ; 重新读 year
+  0000027D: 83 C4 08           add         esp,8
+  00000280: 83 F8 01           cmp         eax,1
+  00000283: 74 0A              je          0000028F
+  00000285: B8 01 00 00 00     mov         eax,1
+  0000028A: E9 83 00 00 00     jmp         00000312
+  0000028F: EB B2              jmp         00000243  ; 跳回范围检查，构成重试循环
+  00000291: 68 00 00 00 00     push        offset $SG9733  ; 月份提示字符串
+  00000296: E8 00 00 00 00     call        _printf
+  0000029B: 83 C4 04           add         esp,4
+  0000029E: 8D 55 FC           lea         edx,[ebp-4]
+  000002A1: 52                 push        edx
+  000002A2: 68 00 00 00 00     push        offset $SG9735
+  000002A7: E8 00 00 00 00     call        _scanf  ; 调用 scanf 读 month
+  000002AC: 83 C4 08           add         esp,8
+  000002AF: 83 F8 01           cmp         eax,1
+  000002B2: 74 07              je          000002BB
+  000002B4: B8 01 00 00 00     mov         eax,1
+  000002B9: EB 57              jmp         00000312
+  000002BB: 83 7D FC 01        cmp         dword ptr [ebp-4],1  ; 与 1 比较
+  000002BF: 7C 06              jl          000002C7  ; month < 1，跳到报错
+  000002C1: 83 7D FC 0C        cmp         dword ptr [ebp-4],0Ch  ; 与 12 比较
+  000002C5: 7E 39              jle         00000300  ; month <= 12，去打印日历
+  000002C7: 68 00 00 00 00     push        offset $SG9737  ; 月份错误提示
+  000002CC: E8 00 00 00 00     call        _printf
+  000002D1: 83 C4 04           add         esp,4
+  000002D4: 68 00 00 00 00     push        offset $SG9738
+  000002D9: E8 00 00 00 00     call        _printf
+  000002DE: 83 C4 04           add         esp,4
+  000002E1: 8D 45 FC           lea         eax,[ebp-4]  ; 取 month 的地址
+  000002E4: 50                 push        eax
+  000002E5: 68 00 00 00 00     push        offset $SG9740
+  000002EA: E8 00 00 00 00     call        _scanf
+  000002EF: 83 C4 08           add         esp,8
+  000002F2: 83 F8 01           cmp         eax,1
+  000002F5: 74 07              je          000002FE
+  000002F7: B8 01 00 00 00     mov         eax,1
+  000002FC: EB 14              jmp         00000312
+  000002FE: EB BB              jmp         000002BB  ; 跳回月份范围检查
+  00000300: 8B 4D FC           mov         ecx,dword ptr [ebp-4]  ; 取 month 作第二个参数
+  00000303: 51                 push        ecx
+  00000304: 8B 55 F8           mov         edx,dword ptr [ebp-8]
+  00000307: 52                 push        edx
+  00000308: E8 00 00 00 00     call        _print_calendar  ; 调用 print_calendar(year, month)
+  0000030D: 83 C4 08           add         esp,8  ; 调用者清理两个参数
+  00000310: 33 C0              xor         eax,eax  ; return 0
+  00000312: 8B E5              mov         esp,ebp
+  00000314: 5D                 pop         ebp
+  00000315: C3                 ret
+
+___local_stdio_printf_options:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: B8 00 00 00 00     mov         eax,offset ?_OptionsStorage@?1??__local_stdio_printf_options@@9@9
+  00000008: 5D                 pop         ebp
+  00000009: C3                 ret
+
+___local_stdio_scanf_options:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: B8 00 00 00 00     mov         eax,offset ?_OptionsStorage@?1??__local_stdio_scanf_options@@9@9
+  00000008: 5D                 pop         ebp
+  00000009: C3                 ret
+
+__vfprintf_l:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 8B 45 14           mov         eax,dword ptr [ebp+14h]
+  00000006: 50                 push        eax
+  00000007: 8B 4D 10           mov         ecx,dword ptr [ebp+10h]
+  0000000A: 51                 push        ecx
+  0000000B: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]
+  0000000E: 52                 push        edx
+  0000000F: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  00000012: 50                 push        eax
+  00000013: E8 00 00 00 00     call        ___local_stdio_printf_options
+  00000018: 8B 48 04           mov         ecx,dword ptr [eax+4]
+  0000001B: 51                 push        ecx
+  0000001C: 8B 10              mov         edx,dword ptr [eax]
+  0000001E: 52                 push        edx
+  0000001F: E8 00 00 00 00     call        ___stdio_common_vfprintf
+  00000024: 83 C4 18           add         esp,18h
+  00000027: 5D                 pop         ebp
+  00000028: C3                 ret
+
+__vfscanf_l:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 8B 45 14           mov         eax,dword ptr [ebp+14h]
+  00000006: 50                 push        eax
+  00000007: 8B 4D 10           mov         ecx,dword ptr [ebp+10h]
+  0000000A: 51                 push        ecx
+  0000000B: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]
+  0000000E: 52                 push        edx
+  0000000F: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  00000012: 50                 push        eax
+  00000013: E8 00 00 00 00     call        ___local_stdio_scanf_options
+  00000018: 8B 48 04           mov         ecx,dword ptr [eax+4]
+  0000001B: 51                 push        ecx
+  0000001C: 8B 10              mov         edx,dword ptr [eax]
+  0000001E: 52                 push        edx
+  0000001F: E8 00 00 00 00     call        ___stdio_common_vfscanf
+  00000024: 83 C4 18           add         esp,18h
+  00000027: 5D                 pop         ebp
+  00000028: C3                 ret
+
+_printf:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 83 EC 08           sub         esp,8
+  00000006: 8D 45 0C           lea         eax,[ebp+0Ch]
+  00000009: 89 45 FC           mov         dword ptr [ebp-4],eax
+  0000000C: 8B 4D FC           mov         ecx,dword ptr [ebp-4]
+  0000000F: 51                 push        ecx
+  00000010: 6A 00              push        0
+  00000012: 8B 55 08           mov         edx,dword ptr [ebp+8]
+  00000015: 52                 push        edx
+  00000016: 6A 01              push        1
+  00000018: E8 00 00 00 00     call        ___acrt_iob_func
+  0000001D: 83 C4 04           add         esp,4
+  00000020: 50                 push        eax
+  00000021: E8 00 00 00 00     call        __vfprintf_l
+  00000026: 83 C4 10           add         esp,10h
+  00000029: 89 45 F8           mov         dword ptr [ebp-8],eax
+  0000002C: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0
+            00
+  00000033: 8B 45 F8           mov         eax,dword ptr [ebp-8]
+  00000036: 8B E5              mov         esp,ebp
+  00000038: 5D                 pop         ebp
+  00000039: C3                 ret
+
+_scanf:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 83 EC 08           sub         esp,8
+  00000006: 8D 45 0C           lea         eax,[ebp+0Ch]
+  00000009: 89 45 FC           mov         dword ptr [ebp-4],eax
+  0000000C: 8B 4D FC           mov         ecx,dword ptr [ebp-4]
+  0000000F: 51                 push        ecx
+  00000010: 6A 00              push        0
+  00000012: 8B 55 08           mov         edx,dword ptr [ebp+8]
+  00000015: 52                 push        edx
+  00000016: 6A 00              push        0
+  00000018: E8 00 00 00 00     call        ___acrt_iob_func
+  0000001D: 83 C4 04           add         esp,4
+  00000020: 50                 push        eax
+  00000021: E8 00 00 00 00     call        __vfscanf_l
+  00000026: 83 C4 10           add         esp,10h
+  00000029: 89 45 F8           mov         dword ptr [ebp-8],eax
+  0000002C: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0
+            00
+  00000033: 8B 45 F8           mov         eax,dword ptr [ebp-8]
+  00000036: 8B E5              mov         esp,ebp
+  00000038: 5D                 pop         ebp
+  00000039: C3                 ret
+
+  Summary
+
+          60 .chks64
+         19B .data
+          98 .debug$S
+          2F .drectve
+          30 .rdata
+         3F0 .text$mn

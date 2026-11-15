@@ -1,0 +1,546 @@
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-1
+
+
+				; =============================================
+				=============== 
+				; FIB.ASM -- Fibonacci with recursion, n = 1..1
+				00. 
+				; 
+				; F(0) = 0, F(1) = 1, F(n) = F(n-1) + F(n-2). 
+				; 
+				; F(100) = 354224848179261915075 needs 69 bits,
+				 so a result is 
+				; kept in 5 words (80 bits, little-endian) and 
+				added with ADC. 
+				; 
+				; The textbook recursion F(n)=F(n-1)+F(n-2) wou
+				ld make about 
+				; 2^100 calls for n=100.  A memo table is used:
+				 every F(k) is 
+				; computed once, so the program makes about 2*n
+				 calls and the 
+				; recursion depth is still n (100), which is wh
+				at the stack 
+				; calculation below is based on. 
+				; 
+				; Stack: each recursive level pushes the return
+				 address (2), 
+				; BP (2), BX (2), SI (2), DI (2), the local n (
+				2) and one saved 
+				; pointer (2) = 14 bytes.  100 levels need abou
+				t 1400 bytes; the 
+				; 4 KB stack defined below leaves a wide margin
+				. 
+				; 
+				; Build: MASM /l FIB.ASM;   LINK FIB.OBJ; 
+				; =============================================
+				=============== 
+				 
+ 0000				STACK_SEG   SEGMENT PARA STACK 'STACK' 
+ 0000  0800[			            DW 2048 DUP(0)          ; 4 KB, see
+				 the stack note above 
+	   0000			
+			 ]	
+				
+ 1000				STACK_SEG   ENDS 
+				 
+ 0000				DATA_SEG    SEGMENT PARA PUBLIC 'DATA' 
+ 0000  50 6C 65 61 73 65 20	MSG_N       DB 'Please input n (1-100): $' 
+       69 6E 70 75 74 20 6E	
+       20 28 31 2D 31 30 30	
+       29 3A 20 24		
+ 0019  6E 20 6D 75 73 74 20	MSG_BAD     DB 'n must be 1-100. Try again.',13
+				,10,'$' 
+       62 65 20 31 2D 31 30	
+       30 2E 20 54 72 79 20	
+       61 67 61 69 6E 2E 0D	
+       0A 24			
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-2
+
+
+ 0037  46 28 24			MSG_F1      DB 'F($' 
+ 003A  29 20 3D 20 24		MSG_F2      DB ') = $' 
+ 003F  000A			TEN         DW 10 
+				 
+ 0041  04 00			INBUF       DB 4,0,4 DUP(0)         ; INT 21H A
+				H=0AH buffer 
+       0004[			
+	   00			
+			 ]	
+				
+ 0047  0000			N_VAL       DW 0                    ; n entered
+				 by the user 
+				 
+				; MEMO[k] holds F(k) as 5 words; DONE[k] = 1 wh
+				en it is valid. 
+ 0049  01F9[			MEMO        DW 505 DUP(0)           ; 101 entri
+				es * 5 words 
+	   0000			
+			 ]	
+				
+ 043B  0065[			DONE        DB 101 DUP(0) 
+	   00			
+			 ]	
+				
+				 
+ 04A0  0005[			TEMP        DW 5 DUP(0)             ; working c
+				opy for decimal output 
+	   0000			
+			 ]	
+				
+ 04AA				DATA_SEG    ENDS 
+				 
+ 0000				CODE_SEG    SEGMENT PARA PUBLIC 'CODE' 
+				            ASSUME CS:CODE_SEG, DS:DATA_SEG, SS
+				:STACK_SEG 
+				 
+ 0000				START: 
+ 0000  B8 ---- R		            MOV AX,DATA_SEG 
+ 0003  8E D8			            MOV DS,AX 
+				 
+				; Build with "MASM /DSELFTEST FIB.ASM;" to skip
+				 the keyboard input 
+				; and run F(100) directly (used for the DEBUG s
+				ession). 
+				ENDIF 
+				 
+				; ---- read n and check 1..100 ---- 
+ 0005				ASK: 
+ 0005  8D 16 0000 R		            LEA DX,MSG_N 
+ 0009  B4 09			            MOV AH,09H 
+ 000B  CD 21			            INT 21H 
+ 000D  8D 16 0041 R		            LEA DX,INBUF 
+ 0011  B4 0A			            MOV AH,0AH 
+ 0013  CD 21			            INT 21H 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-3
+
+
+ 0015  B2 0A			            MOV DL,10               ; DOS echoe
+				d the CR, add the LF 
+ 0017  B4 02			            MOV AH,02H 
+ 0019  CD 21			            INT 21H 
+ 001B  8A 0E 0042 R		            MOV CL,[INBUF+1] 
+ 001F  32 ED			            XOR CH,CH 
+ 0021  BE 0043 R		            MOV SI,OFFSET INBUF+2 
+ 0024  E8 00EF R		            CALL PARSE              ; AX = valu
+				e 
+ 0027  3D 0001			            CMP AX,1 
+ 002A  72 0B			            JB BAD 
+ 002C  3D 0064			            CMP AX,100 
+ 002F  77 06			            JA BAD 
+ 0031  A3 0047 R		            MOV N_VAL,AX 
+ 0034  EB 0B 90			            JMP SHOW 
+ 0037				BAD: 
+ 0037  8D 16 0019 R		            LEA DX,MSG_BAD 
+ 003B  B4 09			            MOV AH,09H 
+ 003D  CD 21			            INT 21H 
+ 003F  EB C4			            JMP ASK 
+				 
+ 0041				SHOW: 
+ 0041  A1 0047 R		            MOV AX,N_VAL 
+ 0044  E8 0067 R		            CALL FIB                ; DX = addr
+				ess of MEMO[n] 
+ 0047  8B F2			            MOV SI,DX               ; keep the 
+				pointer for printing 
+ 0049  8D 16 0037 R		            LEA DX,MSG_F1 
+ 004D  B4 09			            MOV AH,09H 
+ 004F  CD 21			            INT 21H 
+ 0051  A1 0047 R		            MOV AX,N_VAL 
+ 0054  E8 0118 R		            CALL PRINT_N 
+ 0057  8D 16 003A R		            LEA DX,MSG_F2 
+ 005B  B4 09			            MOV AH,09H 
+ 005D  CD 21			            INT 21H 
+ 005F  E8 0156 R		            CALL PRINT_BIG          ; SI = addr
+				ess of the number 
+ 0062  B8 4C00			            MOV AX,4C00H 
+ 0065  CD 21			            INT 21H 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; FIB -- recursive Fibonacci with a memo table.
+				 
+				; Input : AX = n (0..100) 
+				; Output: DX = address of MEMO[n] (5-word resul
+				t) 
+				; Uses BX = n, SI/DI = pointers, CX = word coun
+				ter, AX = data. 
+				; ---------------------------------------------
+				--------------- 
+ 0067				FIB         PROC NEAR 
+ 0067  55			            PUSH BP 
+ 0068  8B EC			            MOV BP,SP 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-4
+
+
+ 006A  53			            PUSH BX 
+ 006B  56			            PUSH SI 
+ 006C  57			            PUSH DI 
+ 006D  50			            PUSH AX                 ; local [BP
+				-8] = n 
+ 006E  8B D8			            MOV BX,AX               ; BX = n 
+				 
+ 0070  80 BF 043B R 00		            CMP BYTE PTR DONE[BX],0 
+ 0075  74 0E			            JE FIB_COMPUTE 
+ 0077  8B C3			            MOV AX,BX               ; already c
+				omputed: return its address 
+ 0079  B1 0A			            MOV CL,10 
+ 007B  F6 E1			            MUL CL 
+ 007D  05 0049 R		            ADD AX,OFFSET MEMO 
+ 0080  8B D0			            MOV DX,AX 
+ 0082  EB 65 90			            JMP FIB_RET 
+				 
+ 0085				FIB_COMPUTE: 
+ 0085  83 FB 01			            CMP BX,1 
+ 0088  77 17			            JA FIB_REC              ; n >= 2, r
+				ecurse 
+				 
+				            ; ---- base case: F(0)=0, F(1)=1 --
+				-- 
+ 008A  8B C3			            MOV AX,BX 
+ 008C  B1 0A			            MOV CL,10 
+ 008E  F6 E1			            MUL CL                  ; AX = n*10
+				, one entry is 10 bytes 
+ 0090  05 0049 R		            ADD AX,OFFSET MEMO 
+ 0093  8B F8			            MOV DI,AX 
+ 0095  89 1D			            MOV [DI],BX             ; low word 
+				= n 
+ 0097  C6 87 043B R 01		            MOV BYTE PTR DONE[BX],1 
+ 009C  8B D7			            MOV DX,DI 
+ 009E  EB 49 90			            JMP FIB_RET 
+				 
+ 00A1				FIB_REC: 
+ 00A1  8B 46 F8			            MOV AX,[BP-8] 
+ 00A4  48			            DEC AX 
+ 00A5  E8 0067 R		            CALL FIB                ; F(n-1) 
+ 00A8  52			            PUSH DX                 ; save addr
+				ess of F(n-1) 
+ 00A9  8B 46 F8			            MOV AX,[BP-8] 
+ 00AC  2D 0002			            SUB AX,2 
+ 00AF  E8 0067 R		            CALL FIB                ; F(n-2), D
+				X = its address 
+ 00B2  8B DA			            MOV BX,DX               ; BX = addr
+				ess of F(n-2) 
+ 00B4  5E			            POP SI                  ; SI = addr
+				ess of F(n-1) 
+ 00B5  8B 46 F8			            MOV AX,[BP-8] 
+ 00B8  B1 0A			            MOV CL,10 
+ 00BA  F6 E1			            MUL CL 
+ 00BC  05 0049 R		            ADD AX,OFFSET MEMO 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-5
+
+
+ 00BF  8B F8			            MOV DI,AX               ; DI = addr
+				ess of MEMO[n] 
+				 
+				            ; ---- MEMO[n] = MEMO[n-1] + MEMO[n
+				-2], 5 words ---- 
+ 00C1  B9 0005			            MOV CX,5 
+ 00C4  F8			            CLC 
+ 00C5				FIB_ADD: 
+ 00C5  8B 04			            MOV AX,[SI] 
+ 00C7  13 07			            ADC AX,[BX]             ; add with 
+				the carry of the last word 
+ 00C9  89 05			            MOV [DI],AX 
+ 00CB  8D 74 02			            LEA SI,[SI+2]           ; next word
+				; LEA does not touch CF 
+ 00CE  8D 5F 02			            LEA BX,[BX+2] 
+ 00D1  8D 7D 02			            LEA DI,[DI+2] 
+ 00D4  E2 EF			            LOOP FIB_ADD 
+				 
+ 00D6  8B 5E F8			            MOV BX,[BP-8]           ; restore n
+				 
+ 00D9  C6 87 043B R 01		            MOV BYTE PTR DONE[BX],1 
+ 00DE  8B C3			            MOV AX,BX 
+ 00E0  B1 0A			            MOV CL,10 
+ 00E2  F6 E1			            MUL CL 
+ 00E4  05 0049 R		            ADD AX,OFFSET MEMO 
+ 00E7  8B D0			            MOV DX,AX               ; return ad
+				dress of MEMO[n] 
+				 
+ 00E9				FIB_RET: 
+ 00E9  58			            POP AX 
+ 00EA  5F			            POP DI 
+ 00EB  5E			            POP SI 
+ 00EC  5B			            POP BX 
+ 00ED  5D			            POP BP 
+ 00EE  C3			            RET 
+ 00EF				FIB         ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PARSE -- convert the decimal text at DS:SI (C
+				X chars) to a number. 
+				; Input : SI = text, CX = length 
+				; Output: AX = value, 0 when a character is not
+				 a digit 
+				; ---------------------------------------------
+				--------------- 
+ 00EF				PARSE       PROC NEAR 
+ 00EF  53			            PUSH BX 
+ 00F0  52			            PUSH DX 
+ 00F1  33 C0			            XOR AX,AX 
+ 00F3  33 DB			            XOR BX,BX 
+ 00F5				PARSE_LOOP: 
+ 00F5  3B D9			            CMP BX,CX 
+ 00F7  73 1C			            JAE PARSE_DONE 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-6
+
+
+ 00F9  8A 10			            MOV DL,[SI+BX] 
+ 00FB  80 FA 30			            CMP DL,'0' 
+ 00FE  72 13			            JB PARSE_BAD 
+ 0100  80 FA 39			            CMP DL,'9' 
+ 0103  77 0E			            JA PARSE_BAD 
+ 0105  80 EA 30			            SUB DL,'0' 
+ 0108  B6 0A			            MOV DH,10 
+ 010A  F6 E6			            MUL DH                  ; AX = AX *
+				 10 
+ 010C  32 F6			            XOR DH,DH 
+ 010E  03 C2			            ADD AX,DX 
+ 0110  43			            INC BX 
+ 0111  EB E2			            JMP PARSE_LOOP 
+ 0113				PARSE_BAD: 
+ 0113  33 C0			            XOR AX,AX 
+ 0115				PARSE_DONE: 
+ 0115  5A			            POP DX 
+ 0116  5B			            POP BX 
+ 0117  C3			            RET 
+ 0118				PARSE       ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_N -- print n (1..100) in decimal. 
+				; ---------------------------------------------
+				--------------- 
+ 0118				PRINT_N     PROC NEAR 
+ 0118  50			            PUSH AX 
+ 0119  52			            PUSH DX 
+ 011A  3D 0064			            CMP AX,100 
+ 011D  75 12			            JNE PN_TWO 
+ 011F  B2 31			            MOV DL,'1' 
+ 0121  E8 014D R		            CALL PUT_CHAR 
+ 0124  B2 30			            MOV DL,'0' 
+ 0126  E8 014D R		            CALL PUT_CHAR 
+ 0129  B2 30			            MOV DL,'0' 
+ 012B  E8 014D R		            CALL PUT_CHAR 
+ 012E  EB 1A 90			            JMP PN_END 
+ 0131				PN_TWO: 
+ 0131  D4 0A			            AAM                     ; AH = tens
+				, AL = ones 
+ 0133  50			            PUSH AX 
+ 0134  80 FC 00			            CMP AH,0 
+ 0137  74 08			            JE PN_ONES 
+ 0139  8A D4			            MOV DL,AH 
+ 013B  80 C2 30			            ADD DL,'0' 
+ 013E  E8 014D R		            CALL PUT_CHAR 
+ 0141				PN_ONES: 
+ 0141  58			            POP AX 
+ 0142  8A D0			            MOV DL,AL 
+ 0144  80 C2 30			            ADD DL,'0' 
+ 0147  E8 014D R		            CALL PUT_CHAR 
+ 014A				PN_END: 
+ 014A  5A			            POP DX 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-7
+
+
+ 014B  58			            POP AX 
+ 014C  C3			            RET 
+ 014D				PRINT_N     ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PUT_CHAR -- print DL. 
+				; ---------------------------------------------
+				--------------- 
+ 014D				PUT_CHAR    PROC NEAR 
+ 014D  50			            PUSH AX 
+ 014E  52			            PUSH DX 
+ 014F  B4 02			            MOV AH,02H 
+ 0151  CD 21			            INT 21H 
+ 0153  5A			            POP DX 
+ 0154  58			            POP AX 
+ 0155  C3			            RET 
+ 0156				PUT_CHAR    ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_BIG -- print the 5-word number at DS:SI
+				 in decimal. 
+				; The number is copied to TEMP, then divided by
+				 10 repeatedly; 
+				; each remainder is one decimal digit.  Digits 
+				come out least 
+				; significant first, so they are pushed and pop
+				ped in reverse. 
+				; ---------------------------------------------
+				--------------- 
+ 0156				PRINT_BIG   PROC NEAR 
+ 0156  50			            PUSH AX 
+ 0157  53			            PUSH BX 
+ 0158  51			            PUSH CX 
+ 0159  52			            PUSH DX 
+ 015A  57			            PUSH DI 
+ 015B  56			            PUSH SI 
+				 
+ 015C  BF 04A0 R		            MOV DI,OFFSET TEMP 
+ 015F  B9 0005			            MOV CX,5 
+ 0162				PB_COPY: 
+ 0162  8B 04			            MOV AX,[SI] 
+ 0164  89 05			            MOV [DI],AX 
+ 0166  83 C6 02			            ADD SI,2                ; words are
+				 two bytes apart 
+ 0169  83 C7 02			            ADD DI,2 
+ 016C  E2 F4			            LOOP PB_COPY 
+				 
+ 016E  BB 0000			            MOV BX,0                ; BX = numb
+				er of digits 
+ 0171				PB_LOOP: 
+				            ; ---- is TEMP zero? ---- 
+ 0171  BF 04A0 R		            MOV DI,OFFSET TEMP 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-8
+
+
+ 0174  B9 0005			            MOV CX,5 
+ 0177  B8 0000			            MOV AX,0 
+ 017A				PB_CHECK: 
+ 017A  0B 05			            OR AX,[DI] 
+ 017C  83 C7 02			            ADD DI,2 
+ 017F  E2 F9			            LOOP PB_CHECK 
+ 0181  0B C0			            OR AX,AX 
+ 0183  74 19			            JZ PB_DONE 
+				 
+				            ; ---- TEMP = TEMP / 10, DX = remai
+				nder ---- 
+ 0185  BA 0000			            MOV DX,0 
+ 0188  BF 04A8 R		            MOV DI,OFFSET TEMP+8    ; most sign
+				ificant word 
+ 018B  B9 0005			            MOV CX,5 
+ 018E				PB_DIV: 
+ 018E  8B 05			            MOV AX,[DI] 
+ 0190  F7 36 003F R		            DIV TEN                 ; DX:AX / 1
+				0 
+ 0194  89 05			            MOV [DI],AX 
+ 0196  4F			            DEC DI 
+ 0197  4F			            DEC DI 
+ 0198  E2 F4			            LOOP PB_DIV 
+				 
+ 019A  52			            PUSH DX                 ; save this
+				 digit 
+ 019B  43			            INC BX 
+ 019C  EB D3			            JMP PB_LOOP 
+				 
+ 019E				PB_DONE: 
+ 019E  83 FB 00			            CMP BX,0 
+ 01A1  75 08			            JNE PB_PRINT 
+ 01A3  B2 30			            MOV DL,'0'              ; the numbe
+				r itself is zero 
+ 01A5  E8 014D R		            CALL PUT_CHAR 
+ 01A8  EB 0B 90			            JMP PB_EXIT 
+ 01AB				PB_PRINT: 
+ 01AB  5A			            POP DX 
+ 01AC  80 C2 30			            ADD DL,'0' 
+ 01AF  E8 014D R		            CALL PUT_CHAR 
+ 01B2  4B			            DEC BX 
+ 01B3  75 F6			            JNZ PB_PRINT 
+				 
+ 01B5				PB_EXIT: 
+ 01B5  5E			            POP SI 
+ 01B6  5F			            POP DI 
+ 01B7  5A			            POP DX 
+ 01B8  59			            POP CX 
+ 01B9  5B			            POP BX 
+ 01BA  58			            POP AX 
+ 01BB  C3			            RET 
+ 01BC				PRINT_BIG   ENDP 
+				 
+ 01BC				CODE_SEG    ENDS 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Page     1-9
+
+
+				            END START 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+CODE_SEG . . . . . . . . . . . .  	01BC	PARA	PUBLIC	'CODE'
+DATA_SEG . . . . . . . . . . . .  	04AA	PARA	PUBLIC	'DATA'
+STACK_SEG  . . . . . . . . . . .  	1000	PARA	STACK	'STACK'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+ASK  . . . . . . . . . . . . . .  	L NEAR	0005	CODE_SEG
+
+BAD  . . . . . . . . . . . . . .  	L NEAR	0037	CODE_SEG
+
+DONE . . . . . . . . . . . . . .  	L BYTE	043B	DATA_SEG	Length = 0065
+
+FIB  . . . . . . . . . . . . . .  	N PROC	0067	CODE_SEG	Length = 0088
+FIB_ADD  . . . . . . . . . . . .  	L NEAR	00C5	CODE_SEG
+FIB_COMPUTE  . . . . . . . . . .  	L NEAR	0085	CODE_SEG
+FIB_REC  . . . . . . . . . . . .  	L NEAR	00A1	CODE_SEG
+FIB_RET  . . . . . . . . . . . .  	L NEAR	00E9	CODE_SEG
+
+INBUF  . . . . . . . . . . . . .  	L BYTE	0041	DATA_SEG
+
+MEMO . . . . . . . . . . . . . .  	L WORD	0049	DATA_SEG	Length = 01F9
+MSG_BAD  . . . . . . . . . . . .  	L BYTE	0019	DATA_SEG
+MSG_F1 . . . . . . . . . . . . .  	L BYTE	0037	DATA_SEG
+MSG_F2 . . . . . . . . . . . . .  	L BYTE	003A	DATA_SEG
+MSG_N  . . . . . . . . . . . . .  	L BYTE	0000	DATA_SEG
+
+N_VAL  . . . . . . . . . . . . .  	L WORD	0047	DATA_SEG
+
+PARSE  . . . . . . . . . . . . .  	N PROC	00EF	CODE_SEG	Length = 0029
+PARSE_BAD  . . . . . . . . . . .  	L NEAR	0113	CODE_SEG
+PARSE_DONE . . . . . . . . . . .  	L NEAR	0115	CODE_SEG
+PARSE_LOOP . . . . . . . . . . .  	L NEAR	00F5	CODE_SEG
+PB_CHECK . . . . . . . . . . . .  	L NEAR	017A	CODE_SEG
+PB_COPY  . . . . . . . . . . . .  	L NEAR	0162	CODE_SEG
+PB_DIV . . . . . . . . . . . . .  	L NEAR	018E	CODE_SEG
+PB_DONE  . . . . . . . . . . . .  	L NEAR	019E	CODE_SEG
+PB_EXIT  . . . . . . . . . . . .  	L NEAR	01B5	CODE_SEG
+PB_LOOP  . . . . . . . . . . . .  	L NEAR	0171	CODE_SEG
+PB_PRINT . . . . . . . . . . . .  	L NEAR	01AB	CODE_SEG
+PN_END . . . . . . . . . . . . .  	L NEAR	014A	CODE_SEG
+PN_ONES  . . . . . . . . . . . .  	L NEAR	0141	CODE_SEG
+PN_TWO . . . . . . . . . . . . .  	L NEAR	0131	CODE_SEG
+PRINT_BIG  . . . . . . . . . . .  	N PROC	0156	CODE_SEG	Length = 0066
+PRINT_N  . . . . . . . . . . . .  	N PROC	0118	CODE_SEG	Length = 0035
+PUT_CHAR . . . . . . . . . . . .  	N PROC	014D	CODE_SEG	Length = 0009
+
+SHOW . . . . . . . . . . . . . .  	L NEAR	0041	CODE_SEG
+START  . . . . . . . . . . . . .  	L NEAR	0000	CODE_SEG
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 01:10:27
+                                                             Symbols-2
+
+
+
+TEMP . . . . . . . . . . . . . .  	L WORD	04A0	DATA_SEG	Length = 0005
+TEN  . . . . . . . . . . . . . .  	L WORD	003F	DATA_SEG
+
+@FILENAME  . . . . . . . . . . .  	TEXT  FIB		
+
+
+    341 Source  Lines
+    341 Total   Lines
+     44 Symbols
+
+  51038 + 449122 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

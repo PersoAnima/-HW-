@@ -1,0 +1,960 @@
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-1
+
+
+				; =============================================
+				=============== 
+				; CALENDAR.ASM 
+				; Print the calendar of a given month for years
+				 1900-2099. 
+				; 
+				; Segment layout 
+				;   STACK_SEG : program stack 
+				;   DATA_SEG  : prompts, month names, input buf
+				fer, globals 
+				;   CALC_SEG  : date arithmetic (far procedures
+				, stack parameters) 
+				;   MAIN_SEG  : keyboard input and screen outpu
+				t 
+				; 
+				; Parameter passing styles used in this program
+				 
+				;   registers    : IS_LEAP          year in AX,
+				 result in AX 
+				;   stack        : FIRST_WEEKDAY    year/month 
+				pushed, RET 4 
+				;                  DAYS_IN_MONTH    year/month 
+				pushed, RET 4 
+				;   data segment : PRINT_CALENDAR   reads YEAR/
+				MONTH/FIRST_DOW/DAYS 
+				; 
+				; Build: MASM CALENDAR.ASM;   LINK CALENDAR.OBJ
+				; 
+				; =============================================
+				=============== 
+				 
+ 0000				STACK_SEG   SEGMENT PARA STACK 'STACK' 
+ 0000  0080[			            DW 128 DUP(0) 
+	   0000			
+			 ]	
+				
+ 0100				STACK_SEG   ENDS 
+				 
+ 0000				DATA_SEG    SEGMENT PARA PUBLIC 'DATA' 
+ 0000  0000			YEAR        DW 0                    ; year ente
+				red by the user 
+ 0002  0000			MONTH       DW 0                    ; month ent
+				ered by the user 
+ 0004  0000			FIRST_DOW   DW 0                    ; weekday o
+				f day 1, 0 = Sunday 
+ 0006  0000			DAYS        DW 0                    ; number of
+				 days in the month 
+ 0008  06 00			INBUF       DB 6,0,6 DUP(0)         ; INT 21H A
+				H=0AH input buffer 
+       0006[			
+	   00			
+			 ]	
+				
+				 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-2
+
+
+ 0010  50 6C 65 61 73 65 20	MSG_YEAR    DB 'Please input year (1900-2099): 
+				$' 
+       69 6E 70 75 74 20 79	
+       65 61 72 20 28 31 39	
+       30 30 2D 32 30 39 39	
+       29 3A 20 24		
+ 0030  50 6C 65 61 73 65 20	MSG_MONTH   DB 'Please input month (1-12): $' 
+       69 6E 70 75 74 20 6D	
+       6F 6E 74 68 20 28 31	
+       2D 31 32 29 3A 20 24	
+ 004C  59 65 61 72 20 6D 75	MSG_BADYEAR DB 'Year must be 1900-2099. Try aga
+				in.',13,10,'$' 
+       73 74 20 62 65 20 31	
+       39 30 30 2D 32 30 39	
+       39 2E 20 54 72 79 20	
+       61 67 61 69 6E 2E 0D	
+       0A 24			
+ 0071  4D 6F 6E 74 68 20 6D	MSG_BADMON  DB 'Month must be 1-12. Try again.'
+				,13,10,'$' 
+       75 73 74 20 62 65 20	
+       31 2D 31 32 2E 20 54	
+       72 79 20 61 67 61 69	
+       6E 2E 0D 0A 24		
+ 0092  53 75 20 4D 6F 20 54	WEEK_HEAD   DB 'Su Mo Tu We Th Fr Sa$' 
+       75 20 57 65 20 54 68	
+       20 46 72 20 53 61 24	
+ 00A7  20 20 20 24		BLANK3      DB '   $' 
+ 00AB  0D 0A 24			CRLF        DB 13,10,'$' 
+				 
+ 00AE  00C6 R 00CE R 00D7 R	MONTH_TAB   DW M01,M02,M03,M04,M05,M06,M07,M08,
+				M09,M10,M11,M12 
+       00DD R 00E3 R 00E7 R	
+       00EC R 00F1 R 00F8 R	
+       0102 R 010A R 0113 R	
+ 00C6  4A 61 6E 75 61 72 79	M01         DB 'January$' 
+       24			
+ 00CE  46 65 62 72 75 61 72	M02         DB 'February$' 
+       79 24			
+ 00D7  4D 61 72 63 68 24	M03         DB 'March$' 
+ 00DD  41 70 72 69 6C 24	M04         DB 'April$' 
+ 00E3  4D 61 79 24		M05         DB 'May$' 
+ 00E7  4A 75 6E 65 24		M06         DB 'June$' 
+ 00EC  4A 75 6C 79 24		M07         DB 'July$' 
+ 00F1  41 75 67 75 73 74 24	M08         DB 'August$' 
+ 00F8  53 65 70 74 65 6D 62	M09         DB 'September$' 
+       65 72 24			
+ 0102  4F 63 74 6F 62 65 72	M10         DB 'October$' 
+       24			
+ 010A  4E 6F 76 65 6D 62 65	M11         DB 'November$' 
+       72 24			
+ 0113  44 65 63 65 6D 62 65	M12         DB 'December$' 
+       72 24			
+ 011C				DATA_SEG    ENDS 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-3
+
+
+				; =============================================
+				=============== 
+				; CALC_SEG -- calculations.  These procedures a
+				re FAR, so the 
+				; calls from MAIN_SEG are inter-segment calls (
+				9A offset seg). 
+				; =============================================
+				=============== 
+ 0000				CALC_SEG    SEGMENT PARA PUBLIC 'CODE' 
+				            ASSUME CS:CALC_SEG 
+				            PUBLIC FIRST_WEEKDAY, DAYS_IN_MONTH
+				 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; IS_LEAP -- parameter in a register (AX), resu
+				lt in AX. 
+				; AX = 1 when the year is a leap year, 0 otherw
+				ise. 
+				; A year is leap when divisible by 4, except ce
+				nturies that are 
+				; not divisible by 400 (1900 is not leap, 2000 
+				is leap). 
+				; ---------------------------------------------
+				--------------- 
+ 0000				IS_LEAP     PROC NEAR 
+ 0000  53			            PUSH BX 
+ 0001  51			            PUSH CX 
+ 0002  52			            PUSH DX 
+ 0003  8B D8			            MOV BX,AX               ; BX = year
+				 
+ 0005  8B C3			            MOV AX,BX 
+ 0007  33 D2			            XOR DX,DX 
+ 0009  B9 0004			            MOV CX,4 
+ 000C  F7 F1			            DIV CX                  ; DX = year
+				 mod 4 
+ 000E  85 D2			            TEST DX,DX 
+ 0010  75 1A			            JNZ IL_NO               ; not divis
+				ible by 4 -> common year 
+ 0012  8B C3			            MOV AX,BX 
+ 0014  33 D2			            XOR DX,DX 
+ 0016  B9 0064			            MOV CX,100 
+ 0019  F7 F1			            DIV CX                  ; DX = year
+				 mod 100 
+ 001B  85 D2			            TEST DX,DX 
+ 001D  75 12			            JNZ IL_YES              ; 4 divides
+				 but 100 does not -> leap 
+ 001F  8B C3			            MOV AX,BX 
+ 0021  33 D2			            XOR DX,DX 
+ 0023  B9 0190			            MOV CX,400 
+ 0026  F7 F1			            DIV CX                  ; DX = year
+				 mod 400 
+ 0028  85 D2			            TEST DX,DX 
+ 002A  74 05			            JZ IL_YES               ; 400 divid
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-4
+
+
+				es -> leap 
+ 002C				IL_NO: 
+ 002C  33 C0			            XOR AX,AX 
+ 002E  EB 04 90			            JMP IL_DONE 
+ 0031				IL_YES: 
+ 0031  B8 0001			            MOV AX,1 
+ 0034				IL_DONE: 
+ 0034  5A			            POP DX 
+ 0035  59			            POP CX 
+ 0036  5B			            POP BX 
+ 0037  C3			            RET 
+ 0038				IS_LEAP     ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; DAYS_IN_MONTH -- parameters on the stack. 
+				; A FAR call pushes the return offset AND the r
+				eturn segment, so 
+				; the first argument is at [BP+6], the second a
+				t [BP+8]. 
+				; Stack: [BP+8] = year, [BP+6] = month (month p
+				ushed last). 
+				; Output: AX = 28/29/30/31.  RET 4 removes both
+				 arguments. 
+				; ---------------------------------------------
+				--------------- 
+ 0038				DAYS_IN_MONTH PROC FAR 
+ 0038  55			            PUSH BP 
+ 0039  8B EC			            MOV BP,SP 
+ 003B  53			            PUSH BX 
+ 003C  56			            PUSH SI 
+ 003D  8B 76 06			            MOV SI,[BP+6]           ; SI = mont
+				h 
+ 0040  8B 5E 08			            MOV BX,[BP+8]           ; BX = year
+				 
+ 0043  83 FE 02			            CMP SI,2 
+ 0046  74 20			            JE DIM_FEB 
+ 0048  B8 001F			            MOV AX,31               ; assume a 
+				31-day month 
+ 004B  83 FE 04			            CMP SI,4 
+ 004E  74 12			            JE DIM_30 
+ 0050  83 FE 06			            CMP SI,6 
+ 0053  74 0D			            JE DIM_30 
+ 0055  83 FE 09			            CMP SI,9 
+ 0058  74 08			            JE DIM_30 
+ 005A  83 FE 0B			            CMP SI,11 
+ 005D  74 03			            JE DIM_30 
+ 005F  EB 19 90			            JMP DIM_DONE 
+ 0062				DIM_30: 
+ 0062  B8 001E			            MOV AX,30 
+ 0065  EB 13 90			            JMP DIM_DONE 
+ 0068				DIM_FEB: 
+ 0068  8B C3			            MOV AX,BX 
+ 006A  E8 0000 R		            CALL IS_LEAP            ; register 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-5
+
+
+				parameter: year in AX 
+ 006D  8B D0			            MOV DX,AX               ; keep the 
+				leap flag in DL 
+ 006F  B8 001C			            MOV AX,28 
+ 0072  80 FA 01			            CMP DL,1 
+ 0075  75 03			            JNE DIM_DONE 
+ 0077  B8 001D			            MOV AX,29 
+ 007A				DIM_DONE: 
+ 007A  5E			            POP SI 
+ 007B  5B			            POP BX 
+ 007C  5D			            POP BP 
+ 007D  CA 0004			            RET 4 
+ 0080				DAYS_IN_MONTH ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; FIRST_WEEKDAY -- parameters on the stack (Zel
+				ler's congruence). 
+				; FAR call: [BP+8] = year, [BP+6] = month. 
+				; Output: AX = 0..6 for Sunday..Saturday (weekd
+				ay of day 1). 
+				; 
+				;   h = (q + 13(m+1)/5 + K + K/4 + J/4 + 5J) mo
+				d 7 
+				;   q = 1 (the first day), K = year mod 100, J 
+				= year / 100, 
+				;   January and February are treated as months 
+				13 and 14 of the 
+				;   previous year.  h = 0 means Saturday, so 6 
+				is added to make 
+				;   0 mean Sunday. 
+				; ---------------------------------------------
+				--------------- 
+ 0080				FIRST_WEEKDAY PROC FAR 
+ 0080  55			            PUSH BP 
+ 0081  8B EC			            MOV BP,SP 
+ 0083  53			            PUSH BX 
+ 0084  51			            PUSH CX 
+ 0085  52			            PUSH DX 
+ 0086  56			            PUSH SI 
+ 0087  57			            PUSH DI 
+ 0088  8B 46 08			            MOV AX,[BP+8]           ; AX = year
+				 
+ 008B  8B 4E 06			            MOV CX,[BP+6]           ; CX = mont
+				h 
+ 008E  83 F9 03			            CMP CX,3 
+ 0091  73 04			            JAE FW_MONTH_OK 
+ 0093  83 C1 0C			            ADD CX,12               ; January -
+				> 13, February -> 14 
+ 0096  48			            DEC AX                  ; of the pr
+				evious year 
+ 0097				FW_MONTH_OK: 
+ 0097  33 D2			            XOR DX,DX 
+ 0099  BB 0064			            MOV BX,100 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-6
+
+
+ 009C  F7 F3			            DIV BX                  ; AX = J = 
+				year/100, DX = K = year%100 
+ 009E  8B F8			            MOV DI,AX               ; DI = J 
+ 00A0  8B F2			            MOV SI,DX               ; SI = K 
+ 00A2  8B C1			            MOV AX,CX 
+ 00A4  40			            INC AX 
+ 00A5  BB 000D			            MOV BX,13 
+ 00A8  F7 E3			            MUL BX                  ; AX = 13*(
+				month+1) 
+ 00AA  BB 0005			            MOV BX,5 
+ 00AD  33 D2			            XOR DX,DX 
+ 00AF  F7 F3			            DIV BX                  ; AX = 13*(
+				month+1)/5 
+ 00B1  8B C8			            MOV CX,AX               ; CX = that
+				 term 
+ 00B3  03 CE			            ADD CX,SI               ; + K 
+ 00B5  8B C6			            MOV AX,SI 
+ 00B7  33 D2			            XOR DX,DX 
+ 00B9  BB 0004			            MOV BX,4 
+ 00BC  F7 F3			            DIV BX                  ; AX = K/4 
+ 00BE  03 C8			            ADD CX,AX 
+ 00C0  8B C7			            MOV AX,DI 
+ 00C2  33 D2			            XOR DX,DX 
+ 00C4  F7 F3			            DIV BX                  ; AX = J/4 
+				 (BX is still 4) 
+ 00C6  03 C8			            ADD CX,AX 
+ 00C8  8B C7			            MOV AX,DI 
+ 00CA  BB 0005			            MOV BX,5 
+ 00CD  F7 E3			            MUL BX                  ; AX = 5*J 
+ 00CF  03 C8			            ADD CX,AX 
+ 00D1  41			            INC CX                  ; + q, the 
+				day of the month (1) 
+ 00D2  8B C1			            MOV AX,CX 
+ 00D4  33 D2			            XOR DX,DX 
+ 00D6  BB 0007			            MOV BX,7 
+ 00D9  F7 F3			            DIV BX                  ; DX = h, 0
+				 = Saturday 
+ 00DB  8B C2			            MOV AX,DX 
+ 00DD  05 0006			            ADD AX,6                ; shift so 
+				that 0 = Sunday 
+ 00E0  33 D2			            XOR DX,DX 
+ 00E2  F7 F3			            DIV BX 
+ 00E4  8B C2			            MOV AX,DX               ; AX = 0..6
+				, Sunday..Saturday 
+ 00E6  5F			            POP DI 
+ 00E7  5E			            POP SI 
+ 00E8  5A			            POP DX 
+ 00E9  59			            POP CX 
+ 00EA  5B			            POP BX 
+ 00EB  5D			            POP BP 
+ 00EC  CA 0004			            RET 4 
+ 00EF				FIRST_WEEKDAY ENDP 
+ 00EF				CALC_SEG    ENDS 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-7
+
+
+				; =============================================
+				=============== 
+				; MAIN_SEG -- input, output and the top-level f
+				low. 
+				; =============================================
+				=============== 
+ 0000				MAIN_SEG    SEGMENT PARA PUBLIC 'CODE' 
+				            ASSUME CS:MAIN_SEG, DS:DATA_SEG, SS
+				:STACK_SEG 
+				; FIRST_WEEKDAY and DAYS_IN_MONTH are defined i
+				n CALC_SEG of this 
+				; same module, so no EXTRN is needed; they are 
+				declared FAR there, 
+				; which makes the calls below inter-segment cal
+				ls. 
+				 
+ 0000				START: 
+ 0000  B8 ---- R		            MOV AX,DATA_SEG 
+ 0003  8E D8			            MOV DS,AX 
+				 
+				; Build with "MASM /DSELFTEST CALENDAR.ASM;" to
+				 skip the keyboard 
+				; input and check the printing path with a fixe
+				d year and month. 
+				ENDIF 
+				 
+				; ---- read the year, repeat until it is in 190
+				0..2099 ---- 
+ 0005				ASK_YEAR: 
+ 0005  8D 16 0010 R		            LEA DX,MSG_YEAR 
+ 0009  E8 0088 R		            CALL READ_NUMBER        ; register 
+				parameter: prompt in DX 
+ 000C  3D 076C			            CMP AX,1900 
+ 000F  72 0B			            JB BAD_YEAR 
+ 0011  3D 0833			            CMP AX,2099 
+ 0014  77 06			            JA BAD_YEAR 
+ 0016  A3 0000 R		            MOV YEAR,AX 
+ 0019  EB 0A 90			            JMP ASK_MONTH 
+ 001C				BAD_YEAR: 
+ 001C  8D 16 004C R		            LEA DX,MSG_BADYEAR 
+ 0020  E8 011B R		            CALL PRINT_STR 
+ 0023  EB E0			            JMP ASK_YEAR 
+				 
+				; ---- read the month, repeat until it is in 1.
+				.12 ---- 
+ 0025				ASK_MONTH: 
+ 0025  8D 16 0030 R		            LEA DX,MSG_MONTH 
+ 0029  E8 0088 R		            CALL READ_NUMBER 
+ 002C  3D 0001			            CMP AX,1 
+ 002F  72 0B			            JB BAD_MONTH 
+ 0031  3D 000C			            CMP AX,12 
+ 0034  77 06			            JA BAD_MONTH 
+ 0036  A3 0002 R		            MOV MONTH,AX 
+ 0039  EB 0A 90			            JMP SHOW 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-8
+
+
+ 003C				BAD_MONTH: 
+ 003C  8D 16 0071 R		            LEA DX,MSG_BADMON 
+ 0040  E8 011B R		            CALL PRINT_STR 
+ 0043  EB E0			            JMP ASK_MONTH 
+				 
+				; ---- calculate and print ---- 
+ 0045				SHOW: 
+ 0045  FF 36 0000 R		            PUSH YEAR 
+ 0049  FF 36 0002 R		            PUSH MONTH 
+ 004D  9A 0038 ---- R		            CALL DAYS_IN_MONTH      ; far call,
+				 arguments on the stack 
+ 0052  A3 0006 R		            MOV DAYS,AX             ; RET 4 rem
+				oved the arguments 
+ 0055  FF 36 0000 R		            PUSH YEAR 
+ 0059  FF 36 0002 R		            PUSH MONTH 
+ 005D  9A 0080 ---- R		            CALL FIRST_WEEKDAY      ; far call,
+				 arguments on the stack 
+ 0062  A3 0004 R		            MOV FIRST_DOW,AX 
+				 
+ 0065  A1 0000 R		            MOV AX,YEAR 
+ 0068  E8 0164 R		            CALL PRINT_YEAR 
+ 006B  B2 20			            MOV DL,' ' 
+ 006D  E8 0124 R		            CALL PUT_CHAR 
+ 0070  E8 019D R		            CALL PRINT_MONTH_NAME   ; month com
+				es from the data segment 
+ 0073  E8 012D R		            CALL PRINT_CRLF 
+ 0076  8D 16 0092 R		            LEA DX,WEEK_HEAD 
+ 007A  E8 011B R		            CALL PRINT_STR 
+ 007D  E8 012D R		            CALL PRINT_CRLF 
+ 0080  E8 01B2 R		            CALL PRINT_CALENDAR     ; parameter
+				s in the data segment 
+ 0083  B8 4C00			            MOV AX,4C00H 
+ 0086  CD 21			            INT 21H 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; READ_NUMBER -- print the prompt whose offset 
+				is in DX, read one 
+				; line, and convert it to a number.  Register p
+				arameters: DX in, 
+				; AX out.  DS:SI and CX are used to pass the te
+				xt to PARSE_DEC. 
+				; ---------------------------------------------
+				--------------- 
+ 0088				READ_NUMBER PROC NEAR 
+ 0088  52			            PUSH DX 
+ 0089  56			            PUSH SI 
+ 008A  E8 011B R		            CALL PRINT_STR          ; show the 
+				prompt 
+ 008D  E8 0099 R		            CALL READ_LINE          ; CX = numb
+				er of characters 
+ 0090  BE 000A R		            MOV SI,OFFSET INBUF+2 
+ 0093  E8 00F2 R		            CALL PARSE_DEC          ; register 
+				parameters: SI and CX 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-9
+
+
+ 0096  5E			            POP SI 
+ 0097  5A			            POP DX 
+ 0098  C3			            RET 
+ 0099				READ_NUMBER ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; READ_LINE -- read one line into INBUF with IN
+				T 21H AH=08H and 
+				; echo the characters ourselves.  AH=0AH echoes
+				 through the console, 
+				; which breaks when stdin is redirected; AH=08H
+				 plus our own echo 
+				; works both from the keyboard and from a redir
+				ected file. 
+				; Output: CX = number of characters (without CR
+				/LF). 
+				; A LF right after CR (redirected input) is ski
+				pped, and backspace 
+				; erases the previous character. 
+				; ---------------------------------------------
+				--------------- 
+ 0099				READ_LINE   PROC NEAR 
+ 0099  50			            PUSH AX 
+ 009A  53			            PUSH BX 
+ 009B  52			            PUSH DX 
+ 009C  33 DB			            XOR BX,BX               ; BX = char
+				acters stored 
+ 009E				RL_LOOP: 
+ 009E  B4 08			            MOV AH,08H 
+ 00A0  CD 21			            INT 21H 
+ 00A2  3C 0A			            CMP AL,10 
+ 00A4  74 F8			            JE RL_LOOP              ; skip the 
+				LF of a CR/LF pair 
+ 00A6  3C 0D			            CMP AL,13 
+ 00A8  74 30			            JE RL_DONE 
+ 00AA  3C 08			            CMP AL,8 
+ 00AC  74 12			            JE RL_BACK 
+ 00AE  83 FB 05			            CMP BX,5                ; INBUF hol
+				ds at most 5 characters 
+ 00B1  73 05			            JAE RL_ECHO 
+ 00B3  88 87 000A R		            MOV [INBUF+BX+2],AL 
+ 00B7  43			            INC BX 
+ 00B8				RL_ECHO: 
+ 00B8  8A D0			            MOV DL,AL 
+ 00BA  B4 02			            MOV AH,02H 
+ 00BC  CD 21			            INT 21H 
+ 00BE  EB DE			            JMP RL_LOOP 
+ 00C0				RL_BACK: 
+ 00C0  83 FB 00			            CMP BX,0 
+ 00C3  74 D9			            JE RL_LOOP 
+ 00C5  4B			            DEC BX 
+ 00C6  B2 08			            MOV DL,8 
+ 00C8  B4 02			            MOV AH,02H 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-10
+
+
+ 00CA  CD 21			            INT 21H 
+ 00CC  B2 20			            MOV DL,' ' 
+ 00CE  B4 02			            MOV AH,02H 
+ 00D0  CD 21			            INT 21H 
+ 00D2  B2 08			            MOV DL,8 
+ 00D4  B4 02			            MOV AH,02H 
+ 00D6  CD 21			            INT 21H 
+ 00D8  EB C4			            JMP RL_LOOP 
+ 00DA				RL_DONE: 
+ 00DA  88 1E 0009 R		            MOV [INBUF+1],BL 
+ 00DE  8A CB			            MOV CL,BL 
+ 00E0  32 ED			            XOR CH,CH 
+ 00E2  B2 0D			            MOV DL,13               ; CR + LF: 
+				AH=08H echoes nothing, so 
+ 00E4  B4 02			            MOV AH,02H              ; finish th
+				e line ourselves 
+ 00E6  CD 21			            INT 21H 
+ 00E8  B2 0A			            MOV DL,10 
+ 00EA  B4 02			            MOV AH,02H 
+ 00EC  CD 21			            INT 21H 
+ 00EE  5A			            POP DX 
+ 00EF  5B			            POP BX 
+ 00F0  58			            POP AX 
+ 00F1  C3			            RET 
+ 00F2				READ_LINE   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PARSE_DEC -- convert a decimal string to a nu
+				mber. 
+				; Input : SI = address of the text, CX = number
+				 of characters. 
+				; Output: AX = value, or 0 when a character is 
+				not a digit. 
+				; AX = AX*10 + digit is done with MUL and ADD. 
+				; ---------------------------------------------
+				--------------- 
+ 00F2				PARSE_DEC   PROC NEAR 
+ 00F2  53			            PUSH BX 
+ 00F3  52			            PUSH DX 
+ 00F4  33 C0			            XOR AX,AX 
+ 00F6  33 DB			            XOR BX,BX               ; BX = inde
+				x into the text 
+ 00F8				PD_LOOP: 
+ 00F8  3B D9			            CMP BX,CX 
+ 00FA  73 1C			            JAE PD_DONE             ; all chara
+				cters consumed 
+ 00FC  8A 10			            MOV DL,[SI+BX] 
+ 00FE  80 FA 30			            CMP DL,'0' 
+ 0101  72 13			            JB PD_BAD 
+ 0103  80 FA 39			            CMP DL,'9' 
+ 0106  77 0E			            JA PD_BAD 
+ 0108  80 EA 30			            SUB DL,'0'              ; ASCII dig
+				it -> value 0..9 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-11
+
+
+ 010B  B6 0A			            MOV DH,10 
+ 010D  F6 E6			            MUL DH                  ; AX = AX *
+				 10 
+ 010F  32 F6			            XOR DH,DH 
+ 0111  03 C2			            ADD AX,DX               ; + digit 
+ 0113  43			            INC BX 
+ 0114  EB E2			            JMP PD_LOOP 
+ 0116				PD_BAD: 
+ 0116  33 C0			            XOR AX,AX               ; an empty 
+				or invalid line gives 0 
+ 0118				PD_DONE: 
+ 0118  5A			            POP DX 
+ 0119  5B			            POP BX 
+ 011A  C3			            RET 
+ 011B				PARSE_DEC   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_STR -- print the $-terminated string at
+				 DS:DX. 
+				; ---------------------------------------------
+				--------------- 
+ 011B				PRINT_STR   PROC NEAR 
+ 011B  50			            PUSH AX 
+ 011C  52			            PUSH DX 
+ 011D  B4 09			            MOV AH,09H 
+ 011F  CD 21			            INT 21H 
+ 0121  5A			            POP DX 
+ 0122  58			            POP AX 
+ 0123  C3			            RET 
+ 0124				PRINT_STR   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PUT_CHAR -- print the character in DL (INT 21
+				H AH=02H). 
+				; ---------------------------------------------
+				--------------- 
+ 0124				PUT_CHAR    PROC NEAR 
+ 0124  50			            PUSH AX 
+ 0125  52			            PUSH DX 
+ 0126  B4 02			            MOV AH,02H 
+ 0128  CD 21			            INT 21H 
+ 012A  5A			            POP DX 
+ 012B  58			            POP AX 
+ 012C  C3			            RET 
+ 012D				PUT_CHAR    ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_CRLF -- print CR and LF. 
+				; ---------------------------------------------
+				--------------- 
+ 012D				PRINT_CRLF  PROC NEAR 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-12
+
+
+ 012D  52			            PUSH DX 
+ 012E  B2 0D			            MOV DL,13 
+ 0130  E8 0124 R		            CALL PUT_CHAR 
+ 0133  B2 0A			            MOV DL,10 
+ 0135  E8 0124 R		            CALL PUT_CHAR 
+ 0138  5A			            POP DX 
+ 0139  C3			            RET 
+ 013A				PRINT_CRLF  ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PUT_DIGIT -- print the digit in AL (0..9) as 
+				a character. 
+				; ---------------------------------------------
+				--------------- 
+ 013A				PUT_DIGIT   PROC NEAR 
+ 013A  50			            PUSH AX 
+ 013B  52			            PUSH DX 
+ 013C  04 30			            ADD AL,'0' 
+ 013E  8A D0			            MOV DL,AL 
+ 0140  E8 0124 R		            CALL PUT_CHAR 
+ 0143  5A			            POP DX 
+ 0144  58			            POP AX 
+ 0145  C3			            RET 
+ 0146				PUT_DIGIT   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_NUM -- print AL (0..99) in decimal. 
+				; AAM splits AL into AH = tens and AL = ones; t
+				he leading zero 
+				; is suppressed when AH is 0. 
+				; ---------------------------------------------
+				--------------- 
+ 0146				PRINT_NUM   PROC NEAR 
+ 0146  50			            PUSH AX 
+ 0147  52			            PUSH DX 
+ 0148  D4 0A			            AAM 
+ 014A  50			            PUSH AX 
+ 014B  80 FC 00			            CMP AH,0 
+ 014E  74 08			            JE PN_ONES 
+ 0150  8A D4			            MOV DL,AH 
+ 0152  80 C2 30			            ADD DL,'0' 
+ 0155  E8 0124 R		            CALL PUT_CHAR 
+ 0158				PN_ONES: 
+ 0158  58			            POP AX 
+ 0159  8A D0			            MOV DL,AL 
+ 015B  80 C2 30			            ADD DL,'0' 
+ 015E  E8 0124 R		            CALL PUT_CHAR 
+ 0161  5A			            POP DX 
+ 0162  58			            POP AX 
+ 0163  C3			            RET 
+ 0164				PRINT_NUM   ENDP 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-13
+
+
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_YEAR -- print YEAR (1900..2099) as four
+				 digits. 
+				; DIV by 1000, 100 and 10 leaves each digit in 
+				AX; the remainder 
+				; is kept in DX for the next division. 
+				; ---------------------------------------------
+				--------------- 
+ 0164				PRINT_YEAR  PROC NEAR 
+ 0164  50			            PUSH AX 
+ 0165  53			            PUSH BX 
+ 0166  51			            PUSH CX 
+ 0167  52			            PUSH DX 
+ 0168  A1 0000 R		            MOV AX,YEAR 
+ 016B  B9 03E8			            MOV CX,1000 
+ 016E  33 D2			            XOR DX,DX 
+ 0170  F7 F1			            DIV CX                  ; AX = thou
+				sands, DX = remainder 
+ 0172  8B DA			            MOV BX,DX 
+ 0174  E8 013A R		            CALL PUT_DIGIT 
+ 0177  8B C3			            MOV AX,BX 
+ 0179  B9 0064			            MOV CX,100 
+ 017C  33 D2			            XOR DX,DX 
+ 017E  F7 F1			            DIV CX                  ; AX = hund
+				reds 
+ 0180  8B DA			            MOV BX,DX 
+ 0182  E8 013A R		            CALL PUT_DIGIT 
+ 0185  8B C3			            MOV AX,BX 
+ 0187  B9 000A			            MOV CX,10 
+ 018A  33 D2			            XOR DX,DX 
+ 018C  F7 F1			            DIV CX                  ; AX = tens
+				 
+ 018E  8B DA			            MOV BX,DX 
+ 0190  E8 013A R		            CALL PUT_DIGIT 
+ 0193  8B C3			            MOV AX,BX 
+ 0195  E8 013A R		            CALL PUT_DIGIT          ; ones 
+ 0198  5A			            POP DX 
+ 0199  59			            POP CX 
+ 019A  5B			            POP BX 
+ 019B  58			            POP AX 
+ 019C  C3			            RET 
+ 019D				PRINT_YEAR  ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_MONTH_NAME -- print the name of MONTH. 
+				 The offset is 
+				; taken from MONTH_TAB, so the parameter travel
+				s through the 
+				; data segment. 
+				; ---------------------------------------------
+				--------------- 
+ 019D				PRINT_MONTH_NAME PROC NEAR 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-14
+
+
+ 019D  50			            PUSH AX 
+ 019E  53			            PUSH BX 
+ 019F  52			            PUSH DX 
+ 01A0  8B 1E 0002 R		            MOV BX,MONTH 
+ 01A4  4B			            DEC BX 
+ 01A5  D1 E3			            SHL BX,1                ; word offs
+				ets: index * 2 
+ 01A7  8B 97 00AE R		            MOV DX,MONTH_TAB[BX] 
+ 01AB  E8 011B R		            CALL PRINT_STR 
+ 01AE  5A			            POP DX 
+ 01AF  5B			            POP BX 
+ 01B0  58			            POP AX 
+ 01B1  C3			            RET 
+ 01B2				PRINT_MONTH_NAME ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_CALENDAR -- print the day grid. 
+				; Parameters come from the data segment: FIRST_
+				DOW (0 = Sunday) 
+				; and DAYS.  Every cell is three characters wid
+				e: a two-digit field 
+				; right-aligned plus one space, so the columns 
+				line up under the 
+				; "Su Mo Tu We Th Fr Sa" header.  A CR/LF is pr
+				inted after Saturday, 
+				; which is when (FIRST_DOW + day) mod 7 is 0. 
+				; ---------------------------------------------
+				--------------- 
+ 01B2				PRINT_CALENDAR PROC NEAR 
+ 01B2  50			            PUSH AX 
+ 01B3  53			            PUSH BX 
+ 01B4  51			            PUSH CX 
+ 01B5  52			            PUSH DX 
+ 01B6  56			            PUSH SI 
+ 01B7  8B 0E 0004 R		            MOV CX,FIRST_DOW 
+ 01BB  E3 09			            JCXZ PC_FIRST_DAY       ; LOOP with
+				 CX=0 would run 65536 times 
+ 01BD				PC_BLANK: 
+ 01BD  8D 16 00A7 R		            LEA DX,BLANK3 
+ 01C1  E8 011B R		            CALL PRINT_STR 
+ 01C4  E2 F7			            LOOP PC_BLANK 
+ 01C6				PC_FIRST_DAY: 
+ 01C6  BE 0001			            MOV SI,1 
+ 01C9				PC_DAY: 
+ 01C9  83 FE 0A			            CMP SI,10               ; pad one-d
+				igit days to a 2-char field 
+ 01CC  73 05			            JAE PC_TWO_DIGIT 
+ 01CE  B2 20			            MOV DL,' ' 
+ 01D0  E8 0124 R		            CALL PUT_CHAR 
+ 01D3				PC_TWO_DIGIT: 
+ 01D3  8B C6			            MOV AX,SI 
+ 01D5  E8 0146 R		            CALL PRINT_NUM 
+ 01D8  B2 20			            MOV DL,' ' 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Page     1-15
+
+
+ 01DA  E8 0124 R		            CALL PUT_CHAR 
+ 01DD  A1 0004 R		            MOV AX,FIRST_DOW 
+ 01E0  03 C6			            ADD AX,SI 
+ 01E2  33 D2			            XOR DX,DX 
+ 01E4  B9 0007			            MOV CX,7 
+ 01E7  F7 F1			            DIV CX                  ; DX = 0 ->
+				 this day is Saturday 
+ 01E9  85 D2			            TEST DX,DX 
+ 01EB  75 03			            JNZ PC_NEXT 
+ 01ED  E8 012D R		            CALL PRINT_CRLF 
+ 01F0				PC_NEXT: 
+ 01F0  46			            INC SI 
+ 01F1  3B 36 0006 R		            CMP SI,DAYS 
+ 01F5  76 D2			            JBE PC_DAY 
+ 01F7  A1 0004 R		            MOV AX,FIRST_DOW 
+ 01FA  03 06 0006 R		            ADD AX,DAYS 
+ 01FE  33 D2			            XOR DX,DX 
+ 0200  B9 0007			            MOV CX,7 
+ 0203  F7 F1			            DIV CX                  ; end the l
+				ast line unless it is complete 
+ 0205  85 D2			            TEST DX,DX 
+ 0207  74 03			            JZ PC_DONE 
+ 0209  E8 012D R		            CALL PRINT_CRLF 
+ 020C				PC_DONE: 
+ 020C  5E			            POP SI 
+ 020D  5A			            POP DX 
+ 020E  59			            POP CX 
+ 020F  5B			            POP BX 
+ 0210  58			            POP AX 
+ 0211  C3			            RET 
+ 0212				PRINT_CALENDAR ENDP 
+				 
+ 0212				MAIN_SEG    ENDS 
+				            END START 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+CALC_SEG . . . . . . . . . . . .  	00EF	PARA	PUBLIC	'CODE'
+DATA_SEG . . . . . . . . . . . .  	011C	PARA	PUBLIC	'DATA'
+MAIN_SEG . . . . . . . . . . . .  	0212	PARA	PUBLIC	'CODE'
+STACK_SEG  . . . . . . . . . . .  	0100	PARA	STACK	'STACK'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+ASK_MONTH  . . . . . . . . . . .  	L NEAR	0025	MAIN_SEG
+ASK_YEAR . . . . . . . . . . . .  	L NEAR	0005	MAIN_SEG
+
+BAD_MONTH  . . . . . . . . . . .  	L NEAR	003C	MAIN_SEG
+BAD_YEAR . . . . . . . . . . . .  	L NEAR	001C	MAIN_SEG
+BLANK3 . . . . . . . . . . . . .  	L BYTE	00A7	DATA_SEG
+
+CRLF . . . . . . . . . . . . . .  	L BYTE	00AB	DATA_SEG
+
+DAYS . . . . . . . . . . . . . .  	L WORD	0006	DATA_SEG
+DAYS_IN_MONTH  . . . . . . . . .  	F PROC	0038	CALC_SEG	Global	Length = 0048
+DIM_30 . . . . . . . . . . . . .  	L NEAR	0062	CALC_SEG
+DIM_DONE . . . . . . . . . . . .  	L NEAR	007A	CALC_SEG
+DIM_FEB  . . . . . . . . . . . .  	L NEAR	0068	CALC_SEG
+
+FIRST_DOW  . . . . . . . . . . .  	L WORD	0004	DATA_SEG
+FIRST_WEEKDAY  . . . . . . . . .  	F PROC	0080	CALC_SEG	Global	Length = 006F
+FW_MONTH_OK  . . . . . . . . . .  	L NEAR	0097	CALC_SEG
+
+IL_DONE  . . . . . . . . . . . .  	L NEAR	0034	CALC_SEG
+IL_NO  . . . . . . . . . . . . .  	L NEAR	002C	CALC_SEG
+IL_YES . . . . . . . . . . . . .  	L NEAR	0031	CALC_SEG
+INBUF  . . . . . . . . . . . . .  	L BYTE	0008	DATA_SEG
+IS_LEAP  . . . . . . . . . . . .  	N PROC	0000	CALC_SEG	Length = 0038
+
+M01  . . . . . . . . . . . . . .  	L BYTE	00C6	DATA_SEG
+M02  . . . . . . . . . . . . . .  	L BYTE	00CE	DATA_SEG
+M03  . . . . . . . . . . . . . .  	L BYTE	00D7	DATA_SEG
+M04  . . . . . . . . . . . . . .  	L BYTE	00DD	DATA_SEG
+M05  . . . . . . . . . . . . . .  	L BYTE	00E3	DATA_SEG
+M06  . . . . . . . . . . . . . .  	L BYTE	00E7	DATA_SEG
+M07  . . . . . . . . . . . . . .  	L BYTE	00EC	DATA_SEG
+M08  . . . . . . . . . . . . . .  	L BYTE	00F1	DATA_SEG
+M09  . . . . . . . . . . . . . .  	L BYTE	00F8	DATA_SEG
+M10  . . . . . . . . . . . . . .  	L BYTE	0102	DATA_SEG
+M11  . . . . . . . . . . . . . .  	L BYTE	010A	DATA_SEG
+M12  . . . . . . . . . . . . . .  	L BYTE	0113	DATA_SEG
+MONTH  . . . . . . . . . . . . .  	L WORD	0002	DATA_SEG
+MONTH_TAB  . . . . . . . . . . .  	L WORD	00AE	DATA_SEG
+MSG_BADMON . . . . . . . . . . .  	L BYTE	0071	DATA_SEG
+MSG_BADYEAR  . . . . . . . . . .  	L BYTE	004C	DATA_SEG
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 03:35:46
+                                                             Symbols-2
+
+
+MSG_MONTH  . . . . . . . . . . .  	L BYTE	0030	DATA_SEG
+MSG_YEAR . . . . . . . . . . . .  	L BYTE	0010	DATA_SEG
+
+PARSE_DEC  . . . . . . . . . . .  	N PROC	00F2	MAIN_SEG	Length = 0029
+PC_BLANK . . . . . . . . . . . .  	L NEAR	01BD	MAIN_SEG
+PC_DAY . . . . . . . . . . . . .  	L NEAR	01C9	MAIN_SEG
+PC_DONE  . . . . . . . . . . . .  	L NEAR	020C	MAIN_SEG
+PC_FIRST_DAY . . . . . . . . . .  	L NEAR	01C6	MAIN_SEG
+PC_NEXT  . . . . . . . . . . . .  	L NEAR	01F0	MAIN_SEG
+PC_TWO_DIGIT . . . . . . . . . .  	L NEAR	01D3	MAIN_SEG
+PD_BAD . . . . . . . . . . . . .  	L NEAR	0116	MAIN_SEG
+PD_DONE  . . . . . . . . . . . .  	L NEAR	0118	MAIN_SEG
+PD_LOOP  . . . . . . . . . . . .  	L NEAR	00F8	MAIN_SEG
+PN_ONES  . . . . . . . . . . . .  	L NEAR	0158	MAIN_SEG
+PRINT_CALENDAR . . . . . . . . .  	N PROC	01B2	MAIN_SEG	Length = 0060
+PRINT_CRLF . . . . . . . . . . .  	N PROC	012D	MAIN_SEG	Length = 000D
+PRINT_MONTH_NAME . . . . . . . .  	N PROC	019D	MAIN_SEG	Length = 0015
+PRINT_NUM  . . . . . . . . . . .  	N PROC	0146	MAIN_SEG	Length = 001E
+PRINT_STR  . . . . . . . . . . .  	N PROC	011B	MAIN_SEG	Length = 0009
+PRINT_YEAR . . . . . . . . . . .  	N PROC	0164	MAIN_SEG	Length = 0039
+PUT_CHAR . . . . . . . . . . . .  	N PROC	0124	MAIN_SEG	Length = 0009
+PUT_DIGIT  . . . . . . . . . . .  	N PROC	013A	MAIN_SEG	Length = 000C
+
+READ_LINE  . . . . . . . . . . .  	N PROC	0099	MAIN_SEG	Length = 0059
+READ_NUMBER  . . . . . . . . . .  	N PROC	0088	MAIN_SEG	Length = 0011
+RL_BACK  . . . . . . . . . . . .  	L NEAR	00C0	MAIN_SEG
+RL_DONE  . . . . . . . . . . . .  	L NEAR	00DA	MAIN_SEG
+RL_ECHO  . . . . . . . . . . . .  	L NEAR	00B8	MAIN_SEG
+RL_LOOP  . . . . . . . . . . . .  	L NEAR	009E	MAIN_SEG
+
+SHOW . . . . . . . . . . . . . .  	L NEAR	0045	MAIN_SEG
+START  . . . . . . . . . . . . .  	L NEAR	0000	MAIN_SEG
+
+WEEK_HEAD  . . . . . . . . . . .  	L BYTE	0092	DATA_SEG
+
+YEAR . . . . . . . . . . . . . .  	L WORD	0000	DATA_SEG
+
+@FILENAME  . . . . . . . . . . .  	TEXT  CALENDAR		
+
+
+    605 Source  Lines
+    605 Total   Lines
+     75 Symbols
+
+  51034 + 416358 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

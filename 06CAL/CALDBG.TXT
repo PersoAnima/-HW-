@@ -1,0 +1,83 @@
+; ============================================================
+; CALDBG.TXT -- DEBUG 会话记录
+; 被调试程序：CALTEST.EXE，由 CALENDAR.ASM 加 /DSELFTEST 汇编链接，
+; 启动时直接把 YEAR=2026、MONTH=11 写入数据段并跳到 SHOW，省去键盘输入。
+; 目的：看清远调用 CALL 的机器码、压栈的参数和 RET 4 的栈恢复。
+; 进入方式：..\DEBUG.COM CALTEST.EXE，然后依次输入下面的命令
+; ============================================================
+
+; ===== 会话 A：远调用前的栈、过程入口的参数偏移 =====
+-u 0 20
+076F:0000 B84E07            MOV     AX,074E
+076F:0003 8ED8              MOV     DS,AX
+076F:0005 C7060000EA07      MOV     WORD PTR [0000],07EA
+076F:000B C70602000B00      MOV     WORD PTR [0002],000B
+076F:0011 EB41              JMP     0054
+076F:0013 90                NOP
+076F:0014 8D161000          LEA     DX,[0010]
+076F:0018 E87C00            CALL    0097
+076F:001B 3D6C07            CMP     AX,076C
+076F:001E 720B              JB      002B
+076F:0020 3D3308            CMP     AX,0833
+-g 5c
+AX=074E BX=0000 CX=04E6 DX=0000 SP=00FC BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=005C NV UP EI PL ZR NA PE NC 
+076F:005C 9A38006007        CALL    0760:0038
+-r
+AX=074E BX=0000 CX=04E6 DX=0000 SP=00FC BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=005C NV UP EI PL ZR NA PE NC 
+076F:005C 9A38006007        CALL    0760:0038
+-d ss:fc l 4
+073E:00F0                         -            0B 00 EA 07             ....
+-t
+AX=074E BX=0000 CX=04E6 DX=0000 SP=00F8 BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=0760 IP=0038 NV UP EI PL ZR NA PE NC 
+0760:0038 55                PUSH    BP
+-u cs:38 46
+0760:0038 55                PUSH    BP
+0760:0039 8BEC              MOV     BP,SP
+0760:003B 53                PUSH    BX
+0760:003C 56                PUSH    SI
+0760:003D 8B7606            MOV     SI,[BP+06]
+0760:0040 8B5E08            MOV     BX,[BP+08]
+0760:0043 83FE02            CMP     SI,+02
+0760:0046 7420              JZ      0068
+-q
+
+; ===== 会话 B：两次远调用的返回值 =====
+-g 5c
+AX=074E BX=0000 CX=04E6 DX=0000 SP=00FC BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=005C NV UP EI PL ZR NA PE NC 
+076F:005C 9A38006007        CALL    0760:0038
+-p
+AX=001E BX=0000 CX=04E6 DX=0000 SP=0100 BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=0061 NV UP EI PL ZR NA PE NC 
+076F:0061 A30600            MOV     [0006],AX                      DS:0006=0000
+-r
+AX=001E BX=0000 CX=04E6 DX=0000 SP=0100 BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=0061 NV UP EI PL ZR NA PE NC 
+076F:0061 A30600            MOV     [0006],AX                      DS:0006=0000
+-g 6c
+AX=001E BX=0000 CX=04E6 DX=0000 SP=00FC BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=006C NV UP EI PL ZR NA PE NC 
+076F:006C 9A80006007        CALL    0760:0080
+-p
+AX=0000 BX=0000 CX=04E6 DX=0000 SP=0100 BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=0071 NV UP EI PL ZR NA PE NC 
+076F:0071 A30400            MOV     [0004],AX                      DS:0004=0000
+-r
+AX=0000 BX=0000 CX=04E6 DX=0000 SP=0100 BP=0000 SI=0000 DI=0000 
+DS=074E ES=072E SS=073E CS=076F IP=0071 NV UP EI PL ZR NA PE NC 
+076F:0071 A30400            MOV     [0004],AX                      DS:0004=0000
+-q
+
+; ===== 结论 =====
+; 1) CALL DAYS_IN_MONTH 的机器码是 9A 38 00 60 07：偏移 0038、段 0760，
+;    段地址也编进了指令，说明这是段间调用；段内 CALL 只有 E8 + 16 位偏移。
+; 2) 调用前 SP=00FC，栈顶依次是 000B（month）和 07EA（year，2026 的十六进制），
+;    低地址放的是最后压入的 month。
+; 3) 过程内用 [BP+06] 取 month、[BP+08] 取 year。远调用比近调用多压了一个
+;    返回段址，所以第一个参数不在 [BP+04] 而在 [BP+06]，这是实际调试时踩到的坑。
+; 4) 用 p 执行完整个调用后 AX=001E（30），SP 从 00FC 回到 0100，
+;    说明 RET 4 把两个参数清掉了，调用者不用再 ADD SP,4。
+; 5) 第二次调用返回 AX=0000，即 2026 年 11 月 1 日是星期日，与题面示例一致。

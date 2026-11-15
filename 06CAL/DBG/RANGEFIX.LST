@@ -1,0 +1,128 @@
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 00:31:23
+                                                             Page     1-1
+
+
+				; RANGEFIX.ASM -- the same loop after fixing th
+				e out-of-range jump. 
+				; A conditional jump is short (2 bytes, -128..+
+				127).  When the loop 
+				; body grows, invert the condition and use a ne
+				ar JMP (3 bytes, 
+				; 16-bit offset) for the long distance. 
+				; Build: MASM RANGEFIX.ASM; 
+				 
+				.MODEL SMALL 
+ 0100				.STACK 100H 
+ 0000				.CODE 
+ 0000				START: 
+ 0000  B9 00C8			    MOV CX,200 
+ 0003				AGAIN: 
+ 0003  B8 0001			    MOV AX,1 
+ 0006  B8 0001			    MOV AX,1 
+ 0009  B8 0001			    MOV AX,1 
+ 000C  B8 0001			    MOV AX,1 
+ 000F  B8 0001			    MOV AX,1 
+ 0012  B8 0001			    MOV AX,1 
+ 0015  B8 0001			    MOV AX,1 
+ 0018  B8 0001			    MOV AX,1 
+ 001B  B8 0001			    MOV AX,1 
+ 001E  B8 0001			    MOV AX,1 
+ 0021  B8 0001			    MOV AX,1 
+ 0024  B8 0001			    MOV AX,1 
+ 0027  B8 0001			    MOV AX,1 
+ 002A  B8 0001			    MOV AX,1 
+ 002D  B8 0001			    MOV AX,1 
+ 0030  B8 0001			    MOV AX,1 
+ 0033  B8 0001			    MOV AX,1 
+ 0036  B8 0001			    MOV AX,1 
+ 0039  B8 0001			    MOV AX,1 
+ 003C  B8 0001			    MOV AX,1 
+ 003F  B8 0001			    MOV AX,1 
+ 0042  B8 0001			    MOV AX,1 
+ 0045  B8 0001			    MOV AX,1 
+ 0048  B8 0001			    MOV AX,1 
+ 004B  B8 0001			    MOV AX,1 
+ 004E  B8 0001			    MOV AX,1 
+ 0051  B8 0001			    MOV AX,1 
+ 0054  B8 0001			    MOV AX,1 
+ 0057  B8 0001			    MOV AX,1 
+ 005A  B8 0001			    MOV AX,1 
+ 005D  B8 0001			    MOV AX,1 
+ 0060  B8 0001			    MOV AX,1 
+ 0063  B8 0001			    MOV AX,1 
+ 0066  B8 0001			    MOV AX,1 
+ 0069  B8 0001			    MOV AX,1 
+ 006C  B8 0001			    MOV AX,1 
+ 006F  B8 0001			    MOV AX,1 
+ 0072  B8 0001			    MOV AX,1 
+ 0075  B8 0001			    MOV AX,1 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 00:31:23
+                                                             Page     1-2
+
+
+ 0078  B8 0001			    MOV AX,1 
+ 007B  B8 0001			    MOV AX,1 
+ 007E  B8 0001			    MOV AX,1 
+ 0081  B8 0001			    MOV AX,1 
+ 0084  B8 0001			    MOV AX,1 
+ 0087  B8 0001			    MOV AX,1 
+ 008A  B8 0001			    MOV AX,1 
+ 008D  B8 0001			    MOV AX,1 
+ 0090  B8 0001			    MOV AX,1 
+ 0093  B8 0001			    MOV AX,1 
+ 0096  B8 0001			    MOV AX,1 
+ 0099  B8 0001			    MOV AX,1 
+ 009C  B8 0001			    MOV AX,1 
+ 009F  B8 0001			    MOV AX,1 
+ 00A2  B8 0001			    MOV AX,1 
+ 00A5  B8 0001			    MOV AX,1 
+ 00A8  B8 0001			    MOV AX,1 
+ 00AB  B8 0001			    MOV AX,1 
+ 00AE  B8 0001			    MOV AX,1 
+ 00B1  B8 0001			    MOV AX,1 
+ 00B4  B8 0001			    MOV AX,1 
+ 00B7  74 03			    JZ DONE               ; opposite condition,
+				 short jump out of the loop 
+ 00B9  E9 0003 R		    JMP AGAIN             ; near jump back over
+				 the long body 
+ 00BC				DONE: 
+ 00BC  B8 4C00			    MOV AX,4C00H 
+ 00BF  CD 21			    INT 21H 
+ 00C1				END START 
+Microsoft (R) Macro Assembler Version 5.00                  11/16/26 00:31:23
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+  STACK  . . . . . . . . . . . .  	0100	PARA	STACK	'STACK'
+_TEXT  . . . . . . . . . . . . .  	00C1	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+AGAIN  . . . . . . . . . . . . .  	L NEAR	0003	_TEXT
+
+DONE . . . . . . . . . . . . . .  	L NEAR	00BC	_TEXT
+
+START  . . . . . . . . . . . . .  	L NEAR	0000	_TEXT
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  RANGEFIX		
+
+
+     78 Source  Lines
+     78 Total   Lines
+     17 Symbols
+
+  51142 + 465402 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

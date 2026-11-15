@@ -1,0 +1,403 @@
+Microsoft (R) COFF/PE Dumper Version 14.38.33145.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file FIBC.OBJ
+
+File Type: COFF OBJECT
+; ============================================================
+; FIBC.DIS -- Visual Studio 2022 x86 (/Od) 反汇编，中文注释为人工添加。
+; 注释内容：递归调用的栈帧与参数、数组下标与比例因子、16 位进位、
+; 32 位无符号除法、cdecl 调用约定、/GS 栈保护。
+; 注意：重新运行 BUILDC.CMD 会重新生成本文件并覆盖这些注释。
+; ============================================================
+
+_add_big:
+  00000000: 55                 push        ebp  ; 建立栈帧，保存调用者的 EBP
+  00000001: 8B EC              mov         ebp,esp  ; 参数：a=[ebp+8]，b=[ebp+0Ch]，out=[ebp+10h]
+  00000003: 83 EC 0C           sub         esp,0Ch  ; 局部变量：carry、i、sum 共 12 字节
+  00000006: C7 45 F4 00 00 00  mov         dword ptr [ebp-0Ch],0  ; carry = 0
+            00
+  0000000D: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0  ; i = 0
+            00
+  00000014: EB 09              jmp         0000001F  ; 先跳到循环条件，构成 for 循环
+  00000016: 8B 45 FC           mov         eax,dword ptr [ebp-4]  ; 取 i
+  00000019: 83 C0 01           add         eax,1  ; ++i
+  0000001C: 89 45 FC           mov         dword ptr [ebp-4],eax
+  0000001F: 83 7D FC 05        cmp         dword ptr [ebp-4],5  ; i < WORDS ?
+  00000023: 7D 3A              jge         0000005F  ; i >= 5 时结束循环
+  00000025: 8B 4D FC           mov         ecx,dword ptr [ebp-4]
+  00000028: 8B 55 08           mov         edx,dword ptr [ebp+8]  ; 取参数 a
+  0000002B: 0F B7 04 4A        movzx       eax,word ptr [edx+ecx*2]  ; a[i]：movzx 把 16 位无符号数扩展为 32 位，比例因子 2
+  0000002F: 8B 4D FC           mov         ecx,dword ptr [ebp-4]
+  00000032: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]  ; 取参数 b
+  00000035: 0F B7 0C 4A        movzx       ecx,word ptr [edx+ecx*2]  ; b[i]
+  00000039: 03 45 F4           add         eax,dword ptr [ebp-0Ch]  ; 加上上一轮的进位
+  0000003C: 03 C8              add         ecx,eax  ; sum = a[i] + b[i] + carry
+  0000003E: 89 4D F8           mov         dword ptr [ebp-8],ecx  ; sum 存入局部变量
+  00000041: 8B 55 F8           mov         edx,dword ptr [ebp-8]
+  00000044: 81 E2 FF FF 00 00  and         edx,0FFFFh  ; 只保留低 16 位
+  0000004A: 8B 45 FC           mov         eax,dword ptr [ebp-4]
+  0000004D: 8B 4D 10           mov         ecx,dword ptr [ebp+10h]
+  00000050: 66 89 14 41        mov         word ptr [ecx+eax*2],dx  ; out[i] = sum & 0xFFFF
+  00000054: 8B 55 F8           mov         edx,dword ptr [ebp-8]
+  00000057: C1 EA 10           shr         edx,10h  ; carry = sum >> 16
+  0000005A: 89 55 F4           mov         dword ptr [ebp-0Ch],edx  ; 保存新的进位
+  0000005D: EB B7              jmp         00000016
+  0000005F: 8B E5              mov         esp,ebp  ; 恢复栈指针
+  00000061: 5D                 pop         ebp  ; 恢复 EBP
+  00000062: C3                 ret  ; 返回
+  00000063: CC                 int         3
+  00000064: CC                 int         3
+  00000065: CC                 int         3
+  00000066: CC                 int         3
+  00000067: CC                 int         3
+  00000068: CC                 int         3
+  00000069: CC                 int         3
+  0000006A: CC                 int         3
+  0000006B: CC                 int         3
+  0000006C: CC                 int         3
+  0000006D: CC                 int         3
+  0000006E: CC                 int         3
+  0000006F: CC                 int         3
+_fib:
+  00000070: 55                 push        ebp  ; 建立栈帧
+  00000071: 8B EC              mov         ebp,esp  ; 参数 n=[ebp+8]
+  00000073: 83 EC 08           sub         esp,8  ; 两个局部指针 a、b
+  00000076: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取 n
+  00000079: 0F B6 88 00 00 00  movzx       ecx,byte ptr _done[eax]  ; 读 done[n]（字节数组）
+            00
+  00000080: 85 C9              test        ecx,ecx  ; 测试标志
+  00000082: 74 0E              je          00000092  ; done[n] == 0 时才计算
+  00000084: 6B 45 08 0A        imul        eax,dword ptr [ebp+8],0Ah  ; n*10：memo 每行 5 个 unsigned short，共 10 字节
+  00000088: 05 00 00 00 00     add         eax,offset _memo  ; 加上 memo 基址，得到 &memo[n]
+  0000008D: E9 85 00 00 00     jmp         00000117  ; 已算过，直接返回指针
+  00000092: 83 7D 08 01        cmp         dword ptr [ebp+8],1  ; n <= 1 ?
+  00000096: 7F 2D              jg          000000C5  ; n >= 2 时进入递归分支
+  00000098: 6B 55 08 0A        imul        edx,dword ptr [ebp+8],0Ah  ; n*10
+  0000009C: B8 02 00 00 00     mov         eax,2  ; sizeof(unsigned short) = 2
+  000000A1: 6B C8 00           imul        ecx,eax,0  ; 列下标 0
+  000000A4: 66 8B 45 08        mov         ax,word ptr [ebp+8]  ; 取 n 的低 16 位
+  000000A8: 66 89 84 0A 00 00  mov         word ptr _memo[edx+ecx],ax  ; memo[n][0] = n，即 F(0)=0、F(1)=1
+            00 00
+  000000B0: 8B 4D 08           mov         ecx,dword ptr [ebp+8]  ; 取 n
+  000000B3: C6 81 00 00 00 00  mov         byte ptr _done[ecx],1  ; done[n] = 1
+            01
+  000000BA: 6B 45 08 0A        imul        eax,dword ptr [ebp+8],0Ah  ; n*10
+  000000BE: 05 00 00 00 00     add         eax,offset _memo  ; &memo[n]
+  000000C3: EB 52              jmp         00000117  ; 返回 &memo[n]
+  000000C5: 8B 55 08           mov         edx,dword ptr [ebp+8]  ; 取 n
+  000000C8: 83 EA 01           sub         edx,1  ; n-1
+  000000CB: 52                 push        edx  ; 压入参数 n-1
+  000000CC: E8 00 00 00 00     call        _fib  ; 递归调用 fib(n-1)
+  000000D1: 83 C4 04           add         esp,4  ; 调用者清栈（cdecl）
+  000000D4: 89 45 F8           mov         dword ptr [ebp-8],eax  ; a = fib(n-1)
+  000000D7: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取 n
+  000000DA: 83 E8 02           sub         eax,2  ; n-2
+  000000DD: 50                 push        eax  ; 压入参数 n-2
+  000000DE: E8 00 00 00 00     call        _fib  ; 递归调用 fib(n-2)
+  000000E3: 83 C4 04           add         esp,4  ; 调用者清栈
+  000000E6: 89 45 FC           mov         dword ptr [ebp-4],eax  ; b = fib(n-2)
+  000000E9: 6B 4D 08 0A        imul        ecx,dword ptr [ebp+8],0Ah  ; n*10
+  000000ED: 81 C1 00 00 00 00  add         ecx,offset _memo  ; &memo[n]，作为 add_big 的第三个参数
+  000000F3: 51                 push        ecx  ; 从右往左压参数：out 先压
+  000000F4: 8B 55 FC           mov         edx,dword ptr [ebp-4]  ; 取 b
+  000000F7: 52                 push        edx  ; 压 b
+  000000F8: 8B 45 F8           mov         eax,dword ptr [ebp-8]  ; 取 a
+  000000FB: 50                 push        eax  ; 压 a
+  000000FC: E8 00 00 00 00     call        _add_big  ; 调用 add_big(a, b, &memo[n])
+  00000101: 83 C4 0C           add         esp,0Ch  ; 清 3 个参数（12 字节）
+  00000104: 8B 4D 08           mov         ecx,dword ptr [ebp+8]  ; 取 n
+  00000107: C6 81 00 00 00 00  mov         byte ptr _done[ecx],1  ; done[n] = 1
+            01
+  0000010E: 6B 45 08 0A        imul        eax,dword ptr [ebp+8],0Ah  ; n*10
+  00000112: 05 00 00 00 00     add         eax,offset _memo  ; &memo[n]
+  00000117: 8B E5              mov         esp,ebp  ; 恢复栈指针
+  00000119: 5D                 pop         ebp  ; 恢复 EBP
+  0000011A: C3                 ret  ; 返回指针
+  0000011B: CC                 int         3
+  0000011C: CC                 int         3
+  0000011D: CC                 int         3
+  0000011E: CC                 int         3
+  0000011F: CC                 int         3
+_print_big:
+  00000120: 55                 push        ebp  ; 建立栈帧
+  00000121: 8B EC              mov         ebp,esp  ; 参数 v=[ebp+8]
+  00000123: 83 EC 44           sub         esp,44h  ; 局部数组 t[5]、digits[32] 和计数变量，共 0x44 字节
+  00000126: A1 00 00 00 00     mov         eax,dword ptr [___security_cookie]  ; 读取 /GS 栈保护 cookie
+  0000012B: 33 C5              xor         eax,ebp  ; 与 EBP 异或后存入栈
+  0000012D: 89 45 FC           mov         dword ptr [ebp-4],eax  ; 保存 cookie，函数返回前校验
+  00000130: C7 45 C8 00 00 00  mov         dword ptr [ebp-38h],0  ; count = 0
+            00
+  00000137: C7 45 CC 00 00 00  mov         dword ptr [ebp-34h],0  ; i = 0
+            00
+  0000013E: EB 09              jmp         00000149  ; 先跳到循环条件
+  00000140: 8B 45 CC           mov         eax,dword ptr [ebp-34h]  ; 取 i
+  00000143: 83 C0 01           add         eax,1  ; ++i
+  00000146: 89 45 CC           mov         dword ptr [ebp-34h],eax
+  00000149: 83 7D CC 05        cmp         dword ptr [ebp-34h],5  ; i < WORDS ?
+  0000014D: 7D 14              jge         00000163  ; 复制结束
+  0000014F: 8B 4D CC           mov         ecx,dword ptr [ebp-34h]  ; 取 i
+  00000152: 8B 55 CC           mov         edx,dword ptr [ebp-34h]
+  00000155: 8B 45 08           mov         eax,dword ptr [ebp+8]  ; 取参数 v
+  00000158: 66 8B 14 50        mov         dx,word ptr [eax+edx*2]  ; v[i]（16 位）
+  0000015C: 66 89 54 4D F0     mov         word ptr [ebp+ecx*2-10h],dx  ; t[i] 存在栈上（[ebp-10h] 起）
+  00000161: EB DD              jmp         00000140
+  00000163: C7 45 C4 00 00 00  mov         dword ptr [ebp-3Ch],0  ; rem = 0
+            00
+  0000016A: C7 45 BC 01 00 00  mov         dword ptr [ebp-44h],1  ; zero = 1
+            00
+  00000171: C7 45 CC 04 00 00  mov         dword ptr [ebp-34h],4  ; i = WORDS-1，从最高字开始除
+            00
+  00000178: EB 09              jmp         00000183  ; 先跳到循环条件
+  0000017A: 8B 45 CC           mov         eax,dword ptr [ebp-34h]  ; 取 i
+  0000017D: 83 E8 01           sub         eax,1  ; --i
+  00000180: 89 45 CC           mov         dword ptr [ebp-34h],eax
+  00000183: 83 7D CC 00        cmp         dword ptr [ebp-34h],0  ; i >= 0 ?
+  00000187: 7C 38              jl          000001C1  ; i < 0 时结束本轮除法
+  00000189: 8B 4D C4           mov         ecx,dword ptr [ebp-3Ch]  ; 取上一轮的余数
+  0000018C: C1 E1 10           shl         ecx,10h  ; rem << 16，拼成 32 位被除数的高半部分
+  0000018F: 8B 55 CC           mov         edx,dword ptr [ebp-34h]
+  00000192: 0F B7 44 55 F0     movzx       eax,word ptr [ebp+edx*2-10h]  ; t[i]
+  00000197: 0B C8              or          ecx,eax  ; cur = (rem << 16) | t[i]
+  00000199: 89 4D C0           mov         dword ptr [ebp-40h],ecx
+  0000019C: 8B 45 C0           mov         eax,dword ptr [ebp-40h]  ; 取 cur
+  0000019F: 33 D2              xor         edx,edx  ; 无符号除法前清高 32 位
+  000001A1: B9 0A 00 00 00     mov         ecx,0Ah  ; 除数 10
+  000001A6: F7 F1              div         eax,ecx  ; cur / 10，商在 EAX
+  000001A8: 8B 55 CC           mov         edx,dword ptr [ebp-34h]
+  000001AB: 66 89 44 55 F0     mov         word ptr [ebp+edx*2-10h],ax  ; t[i] = 商
+  000001B0: 8B 45 C0           mov         eax,dword ptr [ebp-40h]  ; 再取 cur
+  000001B3: 33 D2              xor         edx,edx  ; 清高 32 位
+  000001B5: B9 0A 00 00 00     mov         ecx,0Ah  ; 除数 10
+  000001BA: F7 F1              div         eax,ecx  ; 再除一次取余数；/Od 不合并这两次除法
+  000001BC: 89 55 C4           mov         dword ptr [ebp-3Ch],edx  ; rem = cur % 10
+  000001BF: EB B9              jmp         0000017A
+  000001C1: 8B 55 C8           mov         edx,dword ptr [ebp-38h]  ; 取 count
+  000001C4: 8A 45 C4           mov         al,byte ptr [ebp-3Ch]  ; 取余数（一个十进制位）
+  000001C7: 88 44 15 D0        mov         byte ptr [ebp+edx-30h],al  ; digits[count] = 余数
+  000001CB: 8B 4D C8           mov         ecx,dword ptr [ebp-38h]  ; 取 count
+  000001CE: 83 C1 01           add         ecx,1  ; ++count
+  000001D1: 89 4D C8           mov         dword ptr [ebp-38h],ecx
+  000001D4: C7 45 CC 00 00 00  mov         dword ptr [ebp-34h],0  ; i = 0
+            00
+  000001DB: EB 09              jmp         000001E6  ; 先跳到循环条件
+  000001DD: 8B 55 CC           mov         edx,dword ptr [ebp-34h]
+  000001E0: 83 C2 01           add         edx,1
+  000001E3: 89 55 CC           mov         dword ptr [ebp-34h],edx
+  000001E6: 83 7D CC 05        cmp         dword ptr [ebp-34h],5  ; i < WORDS ?
+  000001EA: 7D 17              jge         00000203  ; 检查完
+  000001EC: 8B 45 CC           mov         eax,dword ptr [ebp-34h]  ; 取 i
+  000001EF: 0F B7 4C 45 F0     movzx       ecx,word ptr [ebp+eax*2-10h]  ; t[i]
+  000001F4: 85 C9              test        ecx,ecx  ; 测试是否为 0
+  000001F6: 74 09              je          00000201  ; 为 0 继续检查下一个字
+  000001F8: C7 45 BC 00 00 00  mov         dword ptr [ebp-44h],0  ; 有非零字，zero = 0
+            00
+  000001FF: EB 02              jmp         00000203  ; 跳出检查循环
+  00000201: EB DA              jmp         000001DD
+  00000203: 83 7D BC 00        cmp         dword ptr [ebp-44h],0  ; zero ?
+  00000207: 74 02              je          0000020B  ; 还有非零字，继续除 10
+  00000209: EB 05              jmp         00000210  ; 全部为 0，结束
+  0000020B: E9 53 FF FF FF     jmp         00000163  ; 跳回除法循环开头
+  00000210: 83 7D C8 00        cmp         dword ptr [ebp-38h],0  ; count > 0 ?
+  00000214: 7E 1F              jle         00000235  ; 打印完
+  00000216: 8B 55 C8           mov         edx,dword ptr [ebp-38h]  ; 取 count
+  00000219: 83 EA 01           sub         edx,1  ; --count
+  0000021C: 89 55 C8           mov         dword ptr [ebp-38h],edx
+  0000021F: 8B 45 C8           mov         eax,dword ptr [ebp-38h]  ; 取 count
+  00000222: 0F B6 4C 05 D0     movzx       ecx,byte ptr [ebp+eax-30h]  ; digits[count]
+  00000227: 83 C1 30           add         ecx,30h  ; + '0'，转成字符
+  0000022A: 51                 push        ecx  ; 压入参数
+  0000022B: E8 00 00 00 00     call        _putchar  ; putchar
+  00000230: 83 C4 04           add         esp,4  ; 清参数
+  00000233: EB DB              jmp         00000210
+  00000235: 8B 4D FC           mov         ecx,dword ptr [ebp-4]  ; 取 cookie
+  00000238: 33 CD              xor         ecx,ebp  ; 与 EBP 异或校验
+  0000023A: E8 00 00 00 00     call        @__security_check_cookie@4  ; 栈被破坏则报错
+  0000023F: 8B E5              mov         esp,ebp  ; 恢复栈指针
+  00000241: 5D                 pop         ebp  ; 恢复 EBP
+  00000242: C3                 ret  ; 返回
+  00000243: CC                 int         3
+  00000244: CC                 int         3
+  00000245: CC                 int         3
+  00000246: CC                 int         3
+  00000247: CC                 int         3
+  00000248: CC                 int         3
+  00000249: CC                 int         3
+  0000024A: CC                 int         3
+  0000024B: CC                 int         3
+  0000024C: CC                 int         3
+  0000024D: CC                 int         3
+  0000024E: CC                 int         3
+  0000024F: CC                 int         3
+_main:
+  00000250: 55                 push        ebp  ; 建立栈帧
+  00000251: 8B EC              mov         ebp,esp  ; EBP 指向栈帧
+  00000253: 51                 push        ecx  ; 局部变量 n 在 [ebp-4]
+  00000254: 68 00 00 00 00     push        offset $SG9722  ; 提示字符串
+  00000259: E8 00 00 00 00     call        _printf  ; printf
+  0000025E: 83 C4 04           add         esp,4  ; 清参数
+  00000261: 8D 45 FC           lea         eax,[ebp-4]  ; &n
+  00000264: 50                 push        eax  ; scanf 的第二个参数
+  00000265: 68 00 00 00 00     push        offset $SG9724  ; "%d" 格式串
+  0000026A: E8 00 00 00 00     call        _scanf  ; scanf
+  0000026F: 83 C4 08           add         esp,8  ; 清参数
+  00000272: 83 F8 01           cmp         eax,1  ; scanf 返回成功项数
+  00000275: 74 07              je          0000027E  ; 成功则检查范围
+  00000277: B8 01 00 00 00     mov         eax,1  ; 失败返回 1
+  0000027C: EB 7A              jmp         000002F8
+  0000027E: 83 7D FC 01        cmp         dword ptr [ebp-4],1  ; n < 1 ?
+  00000282: 7C 06              jl          0000028A  ; 是则报错
+  00000284: 83 7D FC 64        cmp         dword ptr [ebp-4],64h  ; n > 100 ?
+  00000288: 7E 39              jle         000002C3  ; 1 <= n <= 100，去输出
+  0000028A: 68 00 00 00 00     push        offset $SG9726  ; 错误提示
+  0000028F: E8 00 00 00 00     call        _printf  ; printf
+  00000294: 83 C4 04           add         esp,4
+  00000297: 68 00 00 00 00     push        offset $SG9727  ; 重新打印提示
+  0000029C: E8 00 00 00 00     call        _printf  ; printf
+  000002A1: 83 C4 04           add         esp,4
+  000002A4: 8D 4D FC           lea         ecx,[ebp-4]  ; &n
+  000002A7: 51                 push        ecx  ; 压入 scanf 参数
+  000002A8: 68 00 00 00 00     push        offset $SG9729  ; "%d"
+  000002AD: E8 00 00 00 00     call        _scanf  ; 重新读 n
+  000002B2: 83 C4 08           add         esp,8  ; 清参数
+  000002B5: 83 F8 01           cmp         eax,1  ; 检查返回值
+  000002B8: 74 07              je          000002C1
+  000002BA: B8 01 00 00 00     mov         eax,1
+  000002BF: EB 37              jmp         000002F8
+  000002C1: EB BB              jmp         0000027E  ; 回到范围检查
+  000002C3: 8B 55 FC           mov         edx,dword ptr [ebp-4]  ; 取 n
+  000002C6: 52                 push        edx  ; 压入 printf 参数
+  000002C7: 68 00 00 00 00     push        offset $SG9730  ; "F(%d) = "
+  000002CC: E8 00 00 00 00     call        _printf  ; printf
+  000002D1: 83 C4 08           add         esp,8  ; 清参数
+  000002D4: 8B 45 FC           mov         eax,dword ptr [ebp-4]  ; 取 n
+  000002D7: 50                 push        eax  ; 压入 fib 参数
+  000002D8: E8 00 00 00 00     call        _fib  ; 递归调用 fib(n)
+  000002DD: 83 C4 04           add         esp,4  ; 清参数
+  000002E0: 50                 push        eax  ; 压入返回的指针
+  000002E1: E8 00 00 00 00     call        _print_big  ; print_big(fib(n))
+  000002E6: 83 C4 04           add         esp,4  ; 清参数
+  000002E9: 68 00 00 00 00     push        offset $SG9731  ; 换行符
+  000002EE: E8 00 00 00 00     call        _printf  ; printf
+  000002F3: 83 C4 04           add         esp,4
+  000002F6: 33 C0              xor         eax,eax  ; return 0
+  000002F8: 8B E5              mov         esp,ebp  ; 恢复栈指针
+  000002FA: 5D                 pop         ebp  ; 恢复 EBP
+  000002FB: C3                 ret  ; 返回
+
+___local_stdio_printf_options:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: B8 00 00 00 00     mov         eax,offset ?_OptionsStorage@?1??__local_stdio_printf_options@@9@9
+  00000008: 5D                 pop         ebp
+  00000009: C3                 ret
+
+___local_stdio_scanf_options:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: B8 00 00 00 00     mov         eax,offset ?_OptionsStorage@?1??__local_stdio_scanf_options@@9@9
+  00000008: 5D                 pop         ebp
+  00000009: C3                 ret
+
+__vfprintf_l:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 8B 45 14           mov         eax,dword ptr [ebp+14h]
+  00000006: 50                 push        eax
+  00000007: 8B 4D 10           mov         ecx,dword ptr [ebp+10h]
+  0000000A: 51                 push        ecx
+  0000000B: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]
+  0000000E: 52                 push        edx
+  0000000F: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  00000012: 50                 push        eax
+  00000013: E8 00 00 00 00     call        ___local_stdio_printf_options
+  00000018: 8B 48 04           mov         ecx,dword ptr [eax+4]
+  0000001B: 51                 push        ecx
+  0000001C: 8B 10              mov         edx,dword ptr [eax]
+  0000001E: 52                 push        edx
+  0000001F: E8 00 00 00 00     call        ___stdio_common_vfprintf
+  00000024: 83 C4 18           add         esp,18h
+  00000027: 5D                 pop         ebp
+  00000028: C3                 ret
+
+__vfscanf_l:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 8B 45 14           mov         eax,dword ptr [ebp+14h]
+  00000006: 50                 push        eax
+  00000007: 8B 4D 10           mov         ecx,dword ptr [ebp+10h]
+  0000000A: 51                 push        ecx
+  0000000B: 8B 55 0C           mov         edx,dword ptr [ebp+0Ch]
+  0000000E: 52                 push        edx
+  0000000F: 8B 45 08           mov         eax,dword ptr [ebp+8]
+  00000012: 50                 push        eax
+  00000013: E8 00 00 00 00     call        ___local_stdio_scanf_options
+  00000018: 8B 48 04           mov         ecx,dword ptr [eax+4]
+  0000001B: 51                 push        ecx
+  0000001C: 8B 10              mov         edx,dword ptr [eax]
+  0000001E: 52                 push        edx
+  0000001F: E8 00 00 00 00     call        ___stdio_common_vfscanf
+  00000024: 83 C4 18           add         esp,18h
+  00000027: 5D                 pop         ebp
+  00000028: C3                 ret
+
+_printf:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 83 EC 08           sub         esp,8
+  00000006: 8D 45 0C           lea         eax,[ebp+0Ch]
+  00000009: 89 45 FC           mov         dword ptr [ebp-4],eax
+  0000000C: 8B 4D FC           mov         ecx,dword ptr [ebp-4]
+  0000000F: 51                 push        ecx
+  00000010: 6A 00              push        0
+  00000012: 8B 55 08           mov         edx,dword ptr [ebp+8]
+  00000015: 52                 push        edx
+  00000016: 6A 01              push        1
+  00000018: E8 00 00 00 00     call        ___acrt_iob_func
+  0000001D: 83 C4 04           add         esp,4
+  00000020: 50                 push        eax
+  00000021: E8 00 00 00 00     call        __vfprintf_l
+  00000026: 83 C4 10           add         esp,10h
+  00000029: 89 45 F8           mov         dword ptr [ebp-8],eax
+  0000002C: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0
+            00
+  00000033: 8B 45 F8           mov         eax,dword ptr [ebp-8]
+  00000036: 8B E5              mov         esp,ebp
+  00000038: 5D                 pop         ebp
+  00000039: C3                 ret
+
+_scanf:
+  00000000: 55                 push        ebp
+  00000001: 8B EC              mov         ebp,esp
+  00000003: 83 EC 08           sub         esp,8
+  00000006: 8D 45 0C           lea         eax,[ebp+0Ch]
+  00000009: 89 45 FC           mov         dword ptr [ebp-4],eax
+  0000000C: 8B 4D FC           mov         ecx,dword ptr [ebp-4]
+  0000000F: 51                 push        ecx
+  00000010: 6A 00              push        0
+  00000012: 8B 55 08           mov         edx,dword ptr [ebp+8]
+  00000015: 52                 push        edx
+  00000016: 6A 00              push        0
+  00000018: E8 00 00 00 00     call        ___acrt_iob_func
+  0000001D: 83 C4 04           add         esp,4
+  00000020: 50                 push        eax
+  00000021: E8 00 00 00 00     call        __vfscanf_l
+  00000026: 83 C4 10           add         esp,10h
+  00000029: 89 45 F8           mov         dword ptr [ebp-8],eax
+  0000002C: C7 45 FC 00 00 00  mov         dword ptr [ebp-4],0
+            00
+  00000033: 8B 45 F8           mov         eax,dword ptr [ebp-8]
+  00000036: 8B E5              mov         esp,ebp
+  00000038: 5D                 pop         ebp
+  00000039: C3                 ret
+
+  Summary
+
+         45D .bss
+          68 .chks64
+          6E .data
+          94 .debug$S
+          2F .drectve
+         3D6 .text$mn
+          10 .voltbl
