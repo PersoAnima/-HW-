@@ -1,0 +1,279 @@
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:22
+                                                             Page     1-1
+
+
+				; =============================================
+				=============== 
+				; CALMAIN.ASM -- module 4: main flow. 
+				; 
+				; Calls procedures in CALIO.ASM (same _TEXT seg
+				ment, near E8) and 
+				; in CALCALC.ASM (CALCCODE segment, far 9A).  P
+				rompts and blank 
+				; lines are produced with the macros from CALMA
+				C.INC. 
+				; =============================================
+				=============== 
+				 
+				.MODEL SMALL 
+ 0800				.STACK 2048 
+				 
+				EXTRN YEAR:WORD, MONTH:WORD, FIRST_DOW:WORD, DA
+				YS:WORD 
+				EXTRN MSG_YEAR:BYTE, MSG_MONTH:BYTE, MSG_BADYEA
+				R:BYTE, MSG_BADMON:BYTE 
+				EXTRN WEEK_HEAD:BYTE 
+				 
+				EXTRN READ_NUMBER:NEAR, PRINT_YEAR:NEAR, PRINT_
+				MONTH_NAME:NEAR 
+				EXTRN PRINT_CALENDAR:NEAR 
+				EXTRN DAYS_IN_MONTH:FAR, FIRST_WEEKDAY:FAR 
+				 
+				INCLUDE CALMAC.INC 
+			     C	; =============================================
+				=============== 
+			     C	; CALMAC.INC -- macros shared by the modules of
+				 07CAL. 
+			     C	; 
+			     C	; PRINT_MSG   : print a $-terminated string (IN
+				T 21H AH=09H) 
+			     C	; NEWLINE     : print CR and LF 
+			     C	; PRINT_CELL  : pad a one-digit day to a 2-char
+				acter field 
+			     C	; SAVE_REGS   : push AX BX CX DX SI 
+			     C	; RESTORE_REGS: pop them in the opposite order 
+			     C	; 
+			     C	; A macro is expanded inline by MASM, so it cos
+				ts no CALL/RET, 
+			     C	; but every use adds code bytes.  Procedures ar
+				e called instead 
+			     C	; when the code is long or used in many places.
+				 
+			     C	; =============================================
+				=============== 
+			     C	 
+			     C	PRINT_MSG   MACRO msg 
+			     C	            LEA DX,msg 
+			     C	            MOV AH,09H 
+			     C	            INT 21H 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:22
+                                                             Page     1-2
+
+
+			     C	            ENDM 
+			     C	 
+			     C	NEWLINE     MACRO 
+			     C	            MOV DL,13 
+			     C	            MOV AH,02H 
+			     C	            INT 21H 
+			     C	            MOV DL,10 
+			     C	            MOV AH,02H 
+			     C	            INT 21H 
+			     C	            ENDM 
+			     C	 
+			     C	; Pad a one-digit value to two characters so th
+				e columns line up. 
+			     C	; LOCAL gives every expansion its own label. 
+			     C	PRINT_CELL  MACRO day 
+			     C	            LOCAL one_digit 
+			     C	            CMP day,10 
+			     C	            JAE one_digit 
+			     C	            MOV DL,' ' 
+			     C	            MOV AH,02H 
+			     C	            INT 21H 
+			     C	one_digit: 
+			     C	            ENDM 
+			     C	 
+			     C	SAVE_REGS   MACRO 
+			     C	            PUSH AX 
+			     C	            PUSH BX 
+			     C	            PUSH CX 
+			     C	            PUSH DX 
+			     C	            PUSH SI 
+			     C	            ENDM 
+			     C	 
+			     C	RESTORE_REGS MACRO 
+			     C	            POP SI 
+			     C	            POP DX 
+			     C	            POP CX 
+			     C	            POP BX 
+			     C	            POP AX 
+			     C	            ENDM 
+				 
+				 
+ 0000				.CODE 
+ 0000				START: 
+ 0000  B8 ---- R		            MOV AX,@DATA 
+ 0003  8E D8			            MOV DS,AX 
+				 
+				; Build with "MASM /DSELFTEST CALMAIN.ASM;" to 
+				skip the keyboard 
+				; input and jump straight to SHOW (used for the
+				 DEBUG session). 
+				ENDIF 
+				 
+ 0005				ASK_YEAR: 
+				            PRINT_MSG MSG_YEAR 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:22
+                                                             Page     1-3
+
+
+ 0005  8D 16 0000 E          1	            LEA DX,MSG_YEAR 
+ 0009  B4 09                 1	            MOV AH,09H 
+ 000B  CD 21                 1	            INT 21H 
+ 000D  E8 0000 E		            CALL READ_NUMBER        ; near call
+				, other file, same _TEXT 
+ 0010  3D 076C			            CMP AX,1900 
+ 0013  72 0B			            JB BAD_YEAR 
+ 0015  3D 0833			            CMP AX,2099 
+ 0018  77 06			            JA BAD_YEAR 
+ 001A  A3 0000 E		            MOV YEAR,AX 
+ 001D  EB 0B 90			            JMP ASK_MONTH 
+ 0020				BAD_YEAR: 
+				            PRINT_MSG MSG_BADYEAR 
+ 0020  8D 16 0000 E          1	            LEA DX,MSG_BADYEAR 
+ 0024  B4 09                 1	            MOV AH,09H 
+ 0026  CD 21                 1	            INT 21H 
+ 0028  EB DB			            JMP ASK_YEAR 
+				 
+ 002A				ASK_MONTH: 
+				            PRINT_MSG MSG_MONTH 
+ 002A  8D 16 0000 E          1	            LEA DX,MSG_MONTH 
+ 002E  B4 09                 1	            MOV AH,09H 
+ 0030  CD 21                 1	            INT 21H 
+ 0032  E8 0000 E		            CALL READ_NUMBER 
+ 0035  3D 0001			            CMP AX,1 
+ 0038  72 0B			            JB BAD_MONTH 
+ 003A  3D 000C			            CMP AX,12 
+ 003D  77 06			            JA BAD_MONTH 
+ 003F  A3 0000 E		            MOV MONTH,AX 
+ 0042  EB 0B 90			            JMP SHOW 
+ 0045				BAD_MONTH: 
+				            PRINT_MSG MSG_BADMON 
+ 0045  8D 16 0000 E          1	            LEA DX,MSG_BADMON 
+ 0049  B4 09                 1	            MOV AH,09H 
+ 004B  CD 21                 1	            INT 21H 
+ 004D  EB DB			            JMP ASK_MONTH 
+				 
+ 004F				SHOW: 
+ 004F  FF 36 0000 E		            PUSH YEAR 
+ 0053  FF 36 0000 E		            PUSH MONTH 
+ 0057  9A 0000 ---- E		            CALL DAYS_IN_MONTH      ; far call,
+				 other file, other segment 
+ 005C  A3 0000 E		            MOV DAYS,AX 
+ 005F  FF 36 0000 E		            PUSH YEAR 
+ 0063  FF 36 0000 E		            PUSH MONTH 
+ 0067  9A 0000 ---- E		            CALL FIRST_WEEKDAY      ; far call 
+ 006C  A3 0000 E		            MOV FIRST_DOW,AX 
+				 
+ 006F  E8 0000 E		            CALL PRINT_YEAR         ; near call
+				 
+ 0072  B2 20			            MOV DL,' ' 
+ 0074  B4 02			            MOV AH,02H 
+ 0076  CD 21			            INT 21H 
+ 0078  E8 0000 E		            CALL PRINT_MONTH_NAME   ; near call
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:22
+                                                             Page     1-4
+
+
+				 
+				            NEWLINE 
+ 007B  B2 0D                 1	            MOV DL,13 
+ 007D  B4 02                 1	            MOV AH,02H 
+ 007F  CD 21                 1	            INT 21H 
+ 0081  B2 0A                 1	            MOV DL,10 
+ 0083  B4 02                 1	            MOV AH,02H 
+ 0085  CD 21                 1	            INT 21H 
+				            PRINT_MSG WEEK_HEAD 
+ 0087  8D 16 0000 E          1	            LEA DX,WEEK_HEAD 
+ 008B  B4 09                 1	            MOV AH,09H 
+ 008D  CD 21                 1	            INT 21H 
+				            NEWLINE 
+ 008F  B2 0D                 1	            MOV DL,13 
+ 0091  B4 02                 1	            MOV AH,02H 
+ 0093  CD 21                 1	            INT 21H 
+ 0095  B2 0A                 1	            MOV DL,10 
+ 0097  B4 02                 1	            MOV AH,02H 
+ 0099  CD 21                 1	            INT 21H 
+ 009B  E8 0000 E		            CALL PRINT_CALENDAR     ; near call
+				 
+ 009E  B8 4C00			            MOV AX,4C00H 
+ 00A1  CD 21			            INT 21H 
+ 00A3				END START 
+
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:22
+                                                             Symbols-1
+
+
+Macros:
+
+		N a m e			Lines
+
+NEWLINE  . . . . . . . . . . . .  	   6
+PRINT_CELL . . . . . . . . . . .  	   6
+PRINT_MSG  . . . . . . . . . . .  	   3
+RESTORE_REGS . . . . . . . . . .  	   5
+SAVE_REGS  . . . . . . . . . . .  	   5
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+  STACK  . . . . . . . . . . . .  	0800	PARA	STACK	'STACK'
+_TEXT  . . . . . . . . . . . . .  	00A3	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+ASK_MONTH  . . . . . . . . . . .  	L NEAR	002A	_TEXT
+ASK_YEAR . . . . . . . . . . . .  	L NEAR	0005	_TEXT
+
+BAD_MONTH  . . . . . . . . . . .  	L NEAR	0045	_TEXT
+BAD_YEAR . . . . . . . . . . . .  	L NEAR	0020	_TEXT
+
+DAYS . . . . . . . . . . . . . .  	V WORD	0000		External
+DAYS_IN_MONTH  . . . . . . . . .  	L FAR 	0000		External
+
+FIRST_DOW  . . . . . . . . . . .  	V WORD	0000		External
+FIRST_WEEKDAY  . . . . . . . . .  	L FAR 	0000		External
+
+MONTH  . . . . . . . . . . . . .  	V WORD	0000		External
+MSG_BADMON . . . . . . . . . . .  	V BYTE	0000		External
+MSG_BADYEAR  . . . . . . . . . .  	V BYTE	0000		External
+MSG_MONTH  . . . . . . . . . . .  	V BYTE	0000		External
+MSG_YEAR . . . . . . . . . . . .  	V BYTE	0000		External
+
+PRINT_CALENDAR . . . . . . . . .  	L NEAR	0000		External
+PRINT_MONTH_NAME . . . . . . . .  	L NEAR	0000		External
+PRINT_YEAR . . . . . . . . . . .  	L NEAR	0000		External
+
+READ_NUMBER  . . . . . . . . . .  	L NEAR	0000		External
+
+SHOW . . . . . . . . . . . . . .  	L NEAR	004F	_TEXT
+START  . . . . . . . . . . . . .  	L NEAR	0000	_TEXT
+
+WEEK_HEAD  . . . . . . . . . . .  	V BYTE	0000		External
+
+YEAR . . . . . . . . . . . . . .  	V WORD	0000		External
+
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:22
+                                                             Symbols-2
+
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  CALMAIN		
+
+
+    138 Source  Lines
+    166 Total   Lines
+     40 Symbols
+
+  51152 + 449008 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

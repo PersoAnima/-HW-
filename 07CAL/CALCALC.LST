@@ -1,0 +1,239 @@
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-1
+
+
+				; =============================================
+				=============== 
+				; CALCALC.ASM -- module 2: date arithmetic. 
+				; 
+				; The procedures are FAR and live in their own 
+				segment CALCCODE, 
+				; so every call from the main module is an inte
+				r-segment call 
+				; (9A offset segment), not the near E8 used ins
+				ide _TEXT. 
+				; =============================================
+				=============== 
+				 
+				.MODEL SMALL 
+				 
+ 0000				CALCCODE    SEGMENT PARA PUBLIC 'CODE' 
+				            ASSUME CS:CALCCODE 
+				            PUBLIC DAYS_IN_MONTH, FIRST_WEEKDAY
+				 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; IS_LEAP -- register parameter: AX = year, AX 
+				= 1/0. 
+				; Near call, inside the same segment. 
+				; ---------------------------------------------
+				--------------- 
+ 0000				IS_LEAP     PROC NEAR 
+ 0000  53			            PUSH BX 
+ 0001  51			            PUSH CX 
+ 0002  52			            PUSH DX 
+ 0003  8B D8			            MOV BX,AX 
+ 0005  8B C3			            MOV AX,BX 
+ 0007  33 D2			            XOR DX,DX 
+ 0009  B9 0004			            MOV CX,4 
+ 000C  F7 F1			            DIV CX 
+ 000E  85 D2			            TEST DX,DX 
+ 0010  75 1A			            JNZ IL_NO 
+ 0012  8B C3			            MOV AX,BX 
+ 0014  33 D2			            XOR DX,DX 
+ 0016  B9 0064			            MOV CX,100 
+ 0019  F7 F1			            DIV CX 
+ 001B  85 D2			            TEST DX,DX 
+ 001D  75 12			            JNZ IL_YES 
+ 001F  8B C3			            MOV AX,BX 
+ 0021  33 D2			            XOR DX,DX 
+ 0023  B9 0190			            MOV CX,400 
+ 0026  F7 F1			            DIV CX 
+ 0028  85 D2			            TEST DX,DX 
+ 002A  74 05			            JZ IL_YES 
+ 002C				IL_NO: 
+ 002C  33 C0			            XOR AX,AX 
+ 002E  EB 04 90			            JMP IL_DONE 
+ 0031				IL_YES: 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-2
+
+
+ 0031  B8 0001			            MOV AX,1 
+ 0034				IL_DONE: 
+ 0034  5A			            POP DX 
+ 0035  59			            POP CX 
+ 0036  5B			            POP BX 
+ 0037  C3			            RET 
+ 0038				IS_LEAP     ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; DAYS_IN_MONTH -- stack parameters, far proced
+				ure. 
+				; [BP+8] = year, [BP+6] = month; RET 4 removes 
+				both. 
+				; ---------------------------------------------
+				--------------- 
+ 0038				DAYS_IN_MONTH PROC FAR 
+ 0038  55			            PUSH BP 
+ 0039  8B EC			            MOV BP,SP 
+ 003B  53			            PUSH BX 
+ 003C  56			            PUSH SI 
+ 003D  8B 76 06			            MOV SI,[BP+6] 
+ 0040  8B 5E 08			            MOV BX,[BP+8] 
+ 0043  83 FE 02			            CMP SI,2 
+ 0046  74 20			            JE DIM_FEB 
+ 0048  B8 001F			            MOV AX,31 
+ 004B  83 FE 04			            CMP SI,4 
+ 004E  74 12			            JE DIM_30 
+ 0050  83 FE 06			            CMP SI,6 
+ 0053  74 0D			            JE DIM_30 
+ 0055  83 FE 09			            CMP SI,9 
+ 0058  74 08			            JE DIM_30 
+ 005A  83 FE 0B			            CMP SI,11 
+ 005D  74 03			            JE DIM_30 
+ 005F  EB 19 90			            JMP DIM_DONE 
+ 0062				DIM_30: 
+ 0062  B8 001E			            MOV AX,30 
+ 0065  EB 13 90			            JMP DIM_DONE 
+ 0068				DIM_FEB: 
+ 0068  8B C3			            MOV AX,BX 
+ 006A  E8 0000 R		            CALL IS_LEAP            ; near call
+				 inside CALCCODE 
+ 006D  8B D0			            MOV DX,AX 
+ 006F  B8 001C			            MOV AX,28 
+ 0072  80 FA 01			            CMP DL,1 
+ 0075  75 03			            JNE DIM_DONE 
+ 0077  B8 001D			            MOV AX,29 
+ 007A				DIM_DONE: 
+ 007A  5E			            POP SI 
+ 007B  5B			            POP BX 
+ 007C  5D			            POP BP 
+ 007D  CA 0004			            RET 4 
+ 0080				DAYS_IN_MONTH ENDP 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-3
+
+
+				; ---------------------------------------------
+				--------------- 
+				; FIRST_WEEKDAY -- stack parameters, far proced
+				ure (Zeller). 
+				; [BP+8] = year, [BP+6] = month; returns AX = 0
+				..6 (0 = Sunday). 
+				; ---------------------------------------------
+				--------------- 
+ 0080				FIRST_WEEKDAY PROC FAR 
+ 0080  55			            PUSH BP 
+ 0081  8B EC			            MOV BP,SP 
+ 0083  53			            PUSH BX 
+ 0084  51			            PUSH CX 
+ 0085  52			            PUSH DX 
+ 0086  56			            PUSH SI 
+ 0087  57			            PUSH DI 
+ 0088  8B 46 08			            MOV AX,[BP+8] 
+ 008B  8B 4E 06			            MOV CX,[BP+6] 
+ 008E  83 F9 03			            CMP CX,3 
+ 0091  73 04			            JAE FW_MONTH_OK 
+ 0093  83 C1 0C			            ADD CX,12 
+ 0096  48			            DEC AX 
+ 0097				FW_MONTH_OK: 
+ 0097  33 D2			            XOR DX,DX 
+ 0099  BB 0064			            MOV BX,100 
+ 009C  F7 F3			            DIV BX 
+ 009E  8B F8			            MOV DI,AX 
+ 00A0  8B F2			            MOV SI,DX 
+ 00A2  8B C1			            MOV AX,CX 
+ 00A4  40			            INC AX 
+ 00A5  BB 000D			            MOV BX,13 
+ 00A8  F7 E3			            MUL BX 
+ 00AA  BB 0005			            MOV BX,5 
+ 00AD  33 D2			            XOR DX,DX 
+ 00AF  F7 F3			            DIV BX 
+ 00B1  8B C8			            MOV CX,AX 
+ 00B3  03 CE			            ADD CX,SI 
+ 00B5  8B C6			            MOV AX,SI 
+ 00B7  33 D2			            XOR DX,DX 
+ 00B9  BB 0004			            MOV BX,4 
+ 00BC  F7 F3			            DIV BX 
+ 00BE  03 C8			            ADD CX,AX 
+ 00C0  8B C7			            MOV AX,DI 
+ 00C2  33 D2			            XOR DX,DX 
+ 00C4  F7 F3			            DIV BX 
+ 00C6  03 C8			            ADD CX,AX 
+ 00C8  8B C7			            MOV AX,DI 
+ 00CA  BB 0005			            MOV BX,5 
+ 00CD  F7 E3			            MUL BX 
+ 00CF  03 C8			            ADD CX,AX 
+ 00D1  41			            INC CX 
+ 00D2  8B C1			            MOV AX,CX 
+ 00D4  33 D2			            XOR DX,DX 
+ 00D6  BB 0007			            MOV BX,7 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-4
+
+
+ 00D9  F7 F3			            DIV BX 
+ 00DB  8B C2			            MOV AX,DX 
+ 00DD  05 0006			            ADD AX,6 
+ 00E0  33 D2			            XOR DX,DX 
+ 00E2  F7 F3			            DIV BX 
+ 00E4  8B C2			            MOV AX,DX 
+ 00E6  5F			            POP DI 
+ 00E7  5E			            POP SI 
+ 00E8  5A			            POP DX 
+ 00E9  59			            POP CX 
+ 00EA  5B			            POP BX 
+ 00EB  5D			            POP BP 
+ 00EC  CA 0004			            RET 4 
+ 00EF				FIRST_WEEKDAY ENDP 
+				 
+ 00EF				CALCCODE    ENDS 
+				            END 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+CALCCODE . . . . . . . . . . . .  	00EF	PARA	PUBLIC	'CODE'
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+_TEXT  . . . . . . . . . . . . .  	0000	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+DAYS_IN_MONTH  . . . . . . . . .  	F PROC	0038	CALCCODE	Global	Length = 0048
+DIM_30 . . . . . . . . . . . . .  	L NEAR	0062	CALCCODE
+DIM_DONE . . . . . . . . . . . .  	L NEAR	007A	CALCCODE
+DIM_FEB  . . . . . . . . . . . .  	L NEAR	0068	CALCCODE
+
+FIRST_WEEKDAY  . . . . . . . . .  	F PROC	0080	CALCCODE	Global	Length = 006F
+FW_MONTH_OK  . . . . . . . . . .  	L NEAR	0097	CALCCODE
+
+IL_DONE  . . . . . . . . . . . .  	L NEAR	0034	CALCCODE
+IL_NO  . . . . . . . . . . . . .  	L NEAR	002C	CALCCODE
+IL_YES . . . . . . . . . . . . .  	L NEAR	0031	CALCCODE
+IS_LEAP  . . . . . . . . . . . .  	N PROC	0000	CALCCODE	Length = 0038
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  CALCALC		
+
+
+    161 Source  Lines
+    161 Total   Lines
+     24 Symbols
+
+  51044 + 465500 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

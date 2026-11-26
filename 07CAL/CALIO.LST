@@ -1,0 +1,555 @@
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-1
+
+
+				; =============================================
+				=============== 
+				; CALIO.ASM -- module 3: keyboard input and scr
+				een output. 
+				; 
+				; This module is a separate FILE but its code g
+				oes into the same 
+				; _TEXT segment as CALMAIN.ASM, so LINK merges 
+				them and the calls 
+				; between the two files are near calls (E8), ex
+				actly like calls 
+				; inside one file. 
+				; =============================================
+				=============== 
+				 
+				.MODEL SMALL 
+				 
+				EXTRN YEAR:WORD, MONTH:WORD, FIRST_DOW:WORD, DA
+				YS:WORD 
+				EXTRN INBUF:BYTE, BLANK3:BYTE, MONTH_TAB:WORD 
+				 
+				INCLUDE CALMAC.INC 
+			     C	; =============================================
+				=============== 
+			     C	; CALMAC.INC -- macros shared by the modules of
+				 07CAL. 
+			     C	; 
+			     C	; PRINT_MSG   : print a $-terminated string (IN
+				T 21H AH=09H) 
+			     C	; NEWLINE     : print CR and LF 
+			     C	; PRINT_CELL  : pad a one-digit day to a 2-char
+				acter field 
+			     C	; SAVE_REGS   : push AX BX CX DX SI 
+			     C	; RESTORE_REGS: pop them in the opposite order 
+			     C	; 
+			     C	; A macro is expanded inline by MASM, so it cos
+				ts no CALL/RET, 
+			     C	; but every use adds code bytes.  Procedures ar
+				e called instead 
+			     C	; when the code is long or used in many places.
+				 
+			     C	; =============================================
+				=============== 
+			     C	 
+			     C	PRINT_MSG   MACRO msg 
+			     C	            LEA DX,msg 
+			     C	            MOV AH,09H 
+			     C	            INT 21H 
+			     C	            ENDM 
+			     C	 
+			     C	NEWLINE     MACRO 
+			     C	            MOV DL,13 
+			     C	            MOV AH,02H 
+			     C	            INT 21H 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-2
+
+
+			     C	            MOV DL,10 
+			     C	            MOV AH,02H 
+			     C	            INT 21H 
+			     C	            ENDM 
+			     C	 
+			     C	; Pad a one-digit value to two characters so th
+				e columns line up. 
+			     C	; LOCAL gives every expansion its own label. 
+			     C	PRINT_CELL  MACRO day 
+			     C	            LOCAL one_digit 
+			     C	            CMP day,10 
+			     C	            JAE one_digit 
+			     C	            MOV DL,' ' 
+			     C	            MOV AH,02H 
+			     C	            INT 21H 
+			     C	one_digit: 
+			     C	            ENDM 
+			     C	 
+			     C	SAVE_REGS   MACRO 
+			     C	            PUSH AX 
+			     C	            PUSH BX 
+			     C	            PUSH CX 
+			     C	            PUSH DX 
+			     C	            PUSH SI 
+			     C	            ENDM 
+			     C	 
+			     C	RESTORE_REGS MACRO 
+			     C	            POP SI 
+			     C	            POP DX 
+			     C	            POP CX 
+			     C	            POP BX 
+			     C	            POP AX 
+			     C	            ENDM 
+				 
+				 
+ 0000				.CODE 
+				PUBLIC READ_NUMBER, PRINT_STR, PUT_CHAR, PRINT_
+				CRLF 
+				PUBLIC PRINT_NUM, PRINT_YEAR, PRINT_MONTH_NAME,
+				 PRINT_CALENDAR 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; READ_NUMBER -- read one line and convert it t
+				o a number. 
+				; Output: AX = value.  Uses READ_LINE and PARSE
+				_DEC (near calls). 
+				; ---------------------------------------------
+				--------------- 
+ 0000				READ_NUMBER PROC NEAR 
+ 0000  E8 000A R		            CALL READ_LINE          ; CX = char
+				acters, text at INBUF+2 
+ 0003  BE 0002 E		            MOV SI,OFFSET INBUF+2 
+ 0006  E8 0063 R		            CALL PARSE_DEC 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-3
+
+
+ 0009  C3			            RET 
+ 000A				READ_NUMBER ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; READ_LINE -- INT 21H AH=08H, echo the charact
+				ers ourselves. 
+				; Works from the keyboard and from redirected i
+				nput. 
+				; Output: CX = number of characters. 
+				; ---------------------------------------------
+				--------------- 
+ 000A				READ_LINE   PROC NEAR 
+ 000A  50			            PUSH AX 
+ 000B  53			            PUSH BX 
+ 000C  52			            PUSH DX 
+ 000D  33 DB			            XOR BX,BX 
+ 000F				RL_LOOP: 
+ 000F  B4 08			            MOV AH,08H 
+ 0011  CD 21			            INT 21H 
+ 0013  3C 0A			            CMP AL,10 
+ 0015  74 F8			            JE RL_LOOP              ; skip the 
+				LF of CR/LF 
+ 0017  3C 0D			            CMP AL,13 
+ 0019  74 30			            JE RL_DONE 
+ 001B  3C 08			            CMP AL,8 
+ 001D  74 12			            JE RL_BACK 
+ 001F  83 FB 05			            CMP BX,5 
+ 0022  73 05			            JAE RL_ECHO 
+ 0024  88 87 0002 E		            MOV [INBUF+BX+2],AL 
+ 0028  43			            INC BX 
+ 0029				RL_ECHO: 
+ 0029  8A D0			            MOV DL,AL 
+ 002B  B4 02			            MOV AH,02H 
+ 002D  CD 21			            INT 21H 
+ 002F  EB DE			            JMP RL_LOOP 
+ 0031				RL_BACK: 
+ 0031  83 FB 00			            CMP BX,0 
+ 0034  74 D9			            JE RL_LOOP 
+ 0036  4B			            DEC BX 
+ 0037  B2 08			            MOV DL,8 
+ 0039  B4 02			            MOV AH,02H 
+ 003B  CD 21			            INT 21H 
+ 003D  B2 20			            MOV DL,' ' 
+ 003F  B4 02			            MOV AH,02H 
+ 0041  CD 21			            INT 21H 
+ 0043  B2 08			            MOV DL,8 
+ 0045  B4 02			            MOV AH,02H 
+ 0047  CD 21			            INT 21H 
+ 0049  EB C4			            JMP RL_LOOP 
+ 004B				RL_DONE: 
+ 004B  88 1E 0001 E		            MOV [INBUF+1],BL 
+ 004F  8A CB			            MOV CL,BL 
+ 0051  32 ED			            XOR CH,CH 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-4
+
+
+ 0053  B2 0D			            MOV DL,13 
+ 0055  B4 02			            MOV AH,02H 
+ 0057  CD 21			            INT 21H 
+ 0059  B2 0A			            MOV DL,10 
+ 005B  B4 02			            MOV AH,02H 
+ 005D  CD 21			            INT 21H 
+ 005F  5A			            POP DX 
+ 0060  5B			            POP BX 
+ 0061  58			            POP AX 
+ 0062  C3			            RET 
+ 0063				READ_LINE   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PARSE_DEC -- SI = text, CX = length; output A
+				X = value. 
+				; ---------------------------------------------
+				--------------- 
+ 0063				PARSE_DEC   PROC NEAR 
+ 0063  53			            PUSH BX 
+ 0064  52			            PUSH DX 
+ 0065  33 C0			            XOR AX,AX 
+ 0067  33 DB			            XOR BX,BX 
+ 0069				PD_LOOP: 
+ 0069  3B D9			            CMP BX,CX 
+ 006B  73 1C			            JAE PD_DONE 
+ 006D  8A 10			            MOV DL,[SI+BX] 
+ 006F  80 FA 30			            CMP DL,'0' 
+ 0072  72 13			            JB PD_BAD 
+ 0074  80 FA 39			            CMP DL,'9' 
+ 0077  77 0E			            JA PD_BAD 
+ 0079  80 EA 30			            SUB DL,'0' 
+ 007C  B6 0A			            MOV DH,10 
+ 007E  F6 E6			            MUL DH 
+ 0080  32 F6			            XOR DH,DH 
+ 0082  03 C2			            ADD AX,DX 
+ 0084  43			            INC BX 
+ 0085  EB E2			            JMP PD_LOOP 
+ 0087				PD_BAD: 
+ 0087  33 C0			            XOR AX,AX 
+ 0089				PD_DONE: 
+ 0089  5A			            POP DX 
+ 008A  5B			            POP BX 
+ 008B  C3			            RET 
+ 008C				PARSE_DEC   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_STR -- print the $-terminated string at
+				 DS:DX. 
+				; ---------------------------------------------
+				--------------- 
+ 008C				PRINT_STR   PROC NEAR 
+ 008C  50			            PUSH AX 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-5
+
+
+ 008D  52			            PUSH DX 
+ 008E  B4 09			            MOV AH,09H 
+ 0090  CD 21			            INT 21H 
+ 0092  5A			            POP DX 
+ 0093  58			            POP AX 
+ 0094  C3			            RET 
+ 0095				PRINT_STR   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PUT_CHAR -- print DL. 
+				; ---------------------------------------------
+				--------------- 
+ 0095				PUT_CHAR    PROC NEAR 
+ 0095  50			            PUSH AX 
+ 0096  52			            PUSH DX 
+ 0097  B4 02			            MOV AH,02H 
+ 0099  CD 21			            INT 21H 
+ 009B  5A			            POP DX 
+ 009C  58			            POP AX 
+ 009D  C3			            RET 
+ 009E				PUT_CHAR    ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_CRLF -- print CR and LF. 
+				; ---------------------------------------------
+				--------------- 
+ 009E				PRINT_CRLF  PROC NEAR 
+ 009E  52			            PUSH DX 
+ 009F  B2 0D			            MOV DL,13 
+ 00A1  E8 0095 R		            CALL PUT_CHAR 
+ 00A4  B2 0A			            MOV DL,10 
+ 00A6  E8 0095 R		            CALL PUT_CHAR 
+ 00A9  5A			            POP DX 
+ 00AA  C3			            RET 
+ 00AB				PRINT_CRLF  ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PUT_DIGIT -- print AL (0..9) as a character. 
+				; ---------------------------------------------
+				--------------- 
+ 00AB				PUT_DIGIT   PROC NEAR 
+ 00AB  50			            PUSH AX 
+ 00AC  52			            PUSH DX 
+ 00AD  04 30			            ADD AL,'0' 
+ 00AF  8A D0			            MOV DL,AL 
+ 00B1  E8 0095 R		            CALL PUT_CHAR 
+ 00B4  5A			            POP DX 
+ 00B5  58			            POP AX 
+ 00B6  C3			            RET 
+ 00B7				PUT_DIGIT   ENDP 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-6
+
+
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_NUM -- print AL (0..99) in decimal. 
+				; ---------------------------------------------
+				--------------- 
+ 00B7				PRINT_NUM   PROC NEAR 
+ 00B7  50			            PUSH AX 
+ 00B8  52			            PUSH DX 
+ 00B9  D4 0A			            AAM 
+ 00BB  50			            PUSH AX 
+ 00BC  80 FC 00			            CMP AH,0 
+ 00BF  74 08			            JE PN_ONES 
+ 00C1  8A D4			            MOV DL,AH 
+ 00C3  80 C2 30			            ADD DL,'0' 
+ 00C6  E8 0095 R		            CALL PUT_CHAR 
+ 00C9				PN_ONES: 
+ 00C9  58			            POP AX 
+ 00CA  8A D0			            MOV DL,AL 
+ 00CC  80 C2 30			            ADD DL,'0' 
+ 00CF  E8 0095 R		            CALL PUT_CHAR 
+ 00D2  5A			            POP DX 
+ 00D3  58			            POP AX 
+ 00D4  C3			            RET 
+ 00D5				PRINT_NUM   ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_YEAR -- print YEAR (1900..2099) as four
+				 digits. 
+				; ---------------------------------------------
+				--------------- 
+ 00D5				PRINT_YEAR  PROC NEAR 
+ 00D5  50			            PUSH AX 
+ 00D6  53			            PUSH BX 
+ 00D7  51			            PUSH CX 
+ 00D8  52			            PUSH DX 
+ 00D9  A1 0000 E		            MOV AX,YEAR 
+ 00DC  B9 03E8			            MOV CX,1000 
+ 00DF  33 D2			            XOR DX,DX 
+ 00E1  F7 F1			            DIV CX 
+ 00E3  8B DA			            MOV BX,DX 
+ 00E5  E8 00AB R		            CALL PUT_DIGIT 
+ 00E8  8B C3			            MOV AX,BX 
+ 00EA  B9 0064			            MOV CX,100 
+ 00ED  33 D2			            XOR DX,DX 
+ 00EF  F7 F1			            DIV CX 
+ 00F1  8B DA			            MOV BX,DX 
+ 00F3  E8 00AB R		            CALL PUT_DIGIT 
+ 00F6  8B C3			            MOV AX,BX 
+ 00F8  B9 000A			            MOV CX,10 
+ 00FB  33 D2			            XOR DX,DX 
+ 00FD  F7 F1			            DIV CX 
+ 00FF  8B DA			            MOV BX,DX 
+ 0101  E8 00AB R		            CALL PUT_DIGIT 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-7
+
+
+ 0104  8B C3			            MOV AX,BX 
+ 0106  E8 00AB R		            CALL PUT_DIGIT 
+ 0109  5A			            POP DX 
+ 010A  59			            POP CX 
+ 010B  5B			            POP BX 
+ 010C  58			            POP AX 
+ 010D  C3			            RET 
+ 010E				PRINT_YEAR  ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_MONTH_NAME -- print the name of MONTH v
+				ia MONTH_TAB. 
+				; ---------------------------------------------
+				--------------- 
+ 010E				PRINT_MONTH_NAME PROC NEAR 
+ 010E  50			            PUSH AX 
+ 010F  53			            PUSH BX 
+ 0110  52			            PUSH DX 
+ 0111  8B 1E 0000 E		            MOV BX,MONTH 
+ 0115  4B			            DEC BX 
+ 0116  D1 E3			            SHL BX,1 
+ 0118  8B 97 0000 E		            MOV DX,MONTH_TAB[BX] 
+ 011C  E8 008C R		            CALL PRINT_STR 
+ 011F  5A			            POP DX 
+ 0120  5B			            POP BX 
+ 0121  58			            POP AX 
+ 0122  C3			            RET 
+ 0123				PRINT_MONTH_NAME ENDP 
+				 
+				; ---------------------------------------------
+				--------------- 
+				; PRINT_CALENDAR -- print the aligned day grid.
+				 
+				; Parameters come from the data segment: FIRST_
+				DOW and DAYS. 
+				; Uses the SAVE_REGS / RESTORE_REGS / PRINT_CEL
+				L / NEWLINE macros. 
+				; ---------------------------------------------
+				--------------- 
+ 0123				PRINT_CALENDAR PROC NEAR 
+				            SAVE_REGS 
+ 0123  50                    1	            PUSH AX 
+ 0124  53                    1	            PUSH BX 
+ 0125  51                    1	            PUSH CX 
+ 0126  52                    1	            PUSH DX 
+ 0127  56                    1	            PUSH SI 
+ 0128  8B 0E 0000 E		            MOV CX,FIRST_DOW 
+ 012C  E3 09			            JCXZ PC_FIRST_DAY 
+ 012E				PC_BLANK: 
+ 012E  8D 16 0000 E		            LEA DX,BLANK3 
+ 0132  E8 008C R		            CALL PRINT_STR 
+ 0135  E2 F7			            LOOP PC_BLANK 
+ 0137				PC_FIRST_DAY: 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-8
+
+
+ 0137  BE 0001			            MOV SI,1 
+ 013A				PC_DAY: 
+				            PRINT_CELL SI 
+ 013A  83 FE 0A              1	            CMP SI,10 
+ 013D  73 06                 1	            JAE ??0000 
+ 013F  B2 20                 1	            MOV DL,' ' 
+ 0141  B4 02                 1	            MOV AH,02H 
+ 0143  CD 21                 1	            INT 21H 
+ 0145                        1	??0000: 
+ 0145  8B C6			            MOV AX,SI 
+ 0147  E8 00B7 R		            CALL PRINT_NUM 
+ 014A  B2 20			            MOV DL,' ' 
+ 014C  E8 0095 R		            CALL PUT_CHAR 
+ 014F  A1 0000 E		            MOV AX,FIRST_DOW 
+ 0152  03 C6			            ADD AX,SI 
+ 0154  33 D2			            XOR DX,DX 
+ 0156  B9 0007			            MOV CX,7 
+ 0159  F7 F1			            DIV CX 
+ 015B  85 D2			            TEST DX,DX 
+ 015D  75 0C			            JNZ PC_NEXT 
+				            NEWLINE 
+ 015F  B2 0D                 1	            MOV DL,13 
+ 0161  B4 02                 1	            MOV AH,02H 
+ 0163  CD 21                 1	            INT 21H 
+ 0165  B2 0A                 1	            MOV DL,10 
+ 0167  B4 02                 1	            MOV AH,02H 
+ 0169  CD 21                 1	            INT 21H 
+ 016B				PC_NEXT: 
+ 016B  46			            INC SI 
+ 016C  3B 36 0000 E		            CMP SI,DAYS 
+ 0170  76 C8			            JBE PC_DAY 
+ 0172  A1 0000 E		            MOV AX,FIRST_DOW 
+ 0175  03 06 0000 E		            ADD AX,DAYS 
+ 0179  33 D2			            XOR DX,DX 
+ 017B  B9 0007			            MOV CX,7 
+ 017E  F7 F1			            DIV CX 
+ 0180  85 D2			            TEST DX,DX 
+ 0182  74 0C			            JZ PC_DONE 
+				            NEWLINE 
+ 0184  B2 0D                 1	            MOV DL,13 
+ 0186  B4 02                 1	            MOV AH,02H 
+ 0188  CD 21                 1	            INT 21H 
+ 018A  B2 0A                 1	            MOV DL,10 
+ 018C  B4 02                 1	            MOV AH,02H 
+ 018E  CD 21                 1	            INT 21H 
+ 0190				PC_DONE: 
+				            RESTORE_REGS 
+ 0190  5E                    1	            POP SI 
+ 0191  5A                    1	            POP DX 
+ 0192  59                    1	            POP CX 
+ 0193  5B                    1	            POP BX 
+ 0194  58                    1	            POP AX 
+ 0195  C3			            RET 
+ 0196				PRINT_CALENDAR ENDP 
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Page     1-9
+
+
+				 
+ 0196				END 
+
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Symbols-1
+
+
+Macros:
+
+		N a m e			Lines
+
+NEWLINE  . . . . . . . . . . . .  	   6
+PRINT_CELL . . . . . . . . . . .  	   6
+PRINT_MSG  . . . . . . . . . . .  	   3
+RESTORE_REGS . . . . . . . . . .  	   5
+SAVE_REGS  . . . . . . . . . . .  	   5
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+_TEXT  . . . . . . . . . . . . .  	0196	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+BLANK3 . . . . . . . . . . . . .  	V BYTE	0000		External
+
+DAYS . . . . . . . . . . . . . .  	V WORD	0000		External
+
+FIRST_DOW  . . . . . . . . . . .  	V WORD	0000		External
+
+INBUF  . . . . . . . . . . . . .  	V BYTE	0000		External
+
+MONTH  . . . . . . . . . . . . .  	V WORD	0000		External
+MONTH_TAB  . . . . . . . . . . .  	V WORD	0000		External
+
+PARSE_DEC  . . . . . . . . . . .  	N PROC	0063	_TEXT	Length = 0029
+PC_BLANK . . . . . . . . . . . .  	L NEAR	012E	_TEXT
+PC_DAY . . . . . . . . . . . . .  	L NEAR	013A	_TEXT
+PC_DONE  . . . . . . . . . . . .  	L NEAR	0190	_TEXT
+PC_FIRST_DAY . . . . . . . . . .  	L NEAR	0137	_TEXT
+PC_NEXT  . . . . . . . . . . . .  	L NEAR	016B	_TEXT
+PD_BAD . . . . . . . . . . . . .  	L NEAR	0087	_TEXT
+PD_DONE  . . . . . . . . . . . .  	L NEAR	0089	_TEXT
+PD_LOOP  . . . . . . . . . . . .  	L NEAR	0069	_TEXT
+PN_ONES  . . . . . . . . . . . .  	L NEAR	00C9	_TEXT
+PRINT_CALENDAR . . . . . . . . .  	N PROC	0123	_TEXT	Global	Length = 0073
+PRINT_CRLF . . . . . . . . . . .  	N PROC	009E	_TEXT	Global	Length = 000D
+PRINT_MONTH_NAME . . . . . . . .  	N PROC	010E	_TEXT	Global	Length = 0015
+PRINT_NUM  . . . . . . . . . . .  	N PROC	00B7	_TEXT	Global	Length = 001E
+PRINT_STR  . . . . . . . . . . .  	N PROC	008C	_TEXT	Global	Length = 0009
+PRINT_YEAR . . . . . . . . . . .  	N PROC	00D5	_TEXT	Global	Length = 0039
+PUT_CHAR . . . . . . . . . . . .  	N PROC	0095	_TEXT	Global	Length = 0009
+PUT_DIGIT  . . . . . . . . . . .  	N PROC	00AB	_TEXT	Length = 000C
+
+READ_LINE  . . . . . . . . . . .  	N PROC	000A	_TEXT	Length = 0059
+READ_NUMBER  . . . . . . . . . .  	N PROC	0000	_TEXT	Global	Length = 000A
+Microsoft (R) Macro Assembler Version 5.00                  11/26/26 21:24:21
+                                                             Symbols-2
+
+
+RL_BACK  . . . . . . . . . . . .  	L NEAR	0031	_TEXT
+RL_DONE  . . . . . . . . . . . .  	L NEAR	004B	_TEXT
+RL_ECHO  . . . . . . . . . . . .  	L NEAR	0029	_TEXT
+RL_LOOP  . . . . . . . . . . . .  	L NEAR	000F	_TEXT
+
+YEAR . . . . . . . . . . . . . .  	V WORD	0000		External
+
+??0000 . . . . . . . . . . . . .  	L NEAR	0145	_TEXT
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  CALIO		
+
+
+    352 Source  Lines
+    381 Total   Lines
+     50 Symbols
+
+  51056 + 449104 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors
