@@ -1,0 +1,8 @@
+INT 4 (INTO) overflow handler demo.
+Old INT 4 vector: 0070:0008
+The default INT 4 handler is only a stub; we replace it now.
+Our INT 4 handler is installed.
+
+New INT 4 vector: 01A2:0099  [INT 4 handler] signed overflow caught!
+Back after INTO; OF is still 1 because IRET restored the flags.
+Old INT 4 vector restored.
